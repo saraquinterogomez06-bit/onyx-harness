@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Brisa · Plan de hoy</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f7f5ef;color:#242f2b;font:15px/1.5 system-ui,sans-serif}
+header,section,nav,footer{display:flex;align-items:center;justify-content:space-between;gap:14px}
+header{padding:18px 6%;border-bottom:1px solid #17302315;font-size:19px;letter-spacing:-.7px}
+header b{display:flex;align-items:center;gap:9px}
+header i{background:#407363;border-radius:20px 2px 20px 2px;box-shadow:inset -6px -4px 0 #669c79;width:22px;height:24px}
+a{color:inherit;text-decoration:none}
+button{color:inherit;cursor:pointer;background:transparent;font:inherit;border:0}
+header a,nav,small{font-size:12px;font-weight:650}
+main{width:min(89%,760px);margin:38px auto}
+h1{font-size:clamp(27px,5vw,43px);line-height:1.04;letter-spacing:-.048em;font-weight:620;margin:10px 0 25px}
+section{position:relative;overflow:hidden;padding:28px;background:#d7e5d6;border-radius:22px;align-items:flex-start}
+section h2{margin:6px 0 18px;font-size:21px;letter-spacing:-.5px}
+section div{z-index:1}
+section button{padding:9px 16px;background:#204A3D;color:white;border-radius:24px;font-weight:620;font-size:13px}
+section svg{height:100%;width:52%;position:absolute;right:0;top:0}
+nav{margin:24px 0 10px}
+nav strong{font-size:17px}
+label{display:flex;align-items:center;gap:14px;cursor:pointer;margin:8px 0;padding:16px;background:white;border-radius:14px;box-shadow:0 2px 7px #68654808;font-weight:520;font-size:14px}
+input{width:18px;height:18px;accent-color:#356a51}
+input:checked+span{text-decoration:line-through;color:#77867b}
+label small{margin-left:auto;color:#6b756d}
+footer{color:#65776b;margin-top:20px;font-size:12px}
+#about{display:none}
+body:has(#about:target) #today{display:none}
+#about:target{display:block}
+@media(max-width:480px){section{padding:20px}section svg{opacity:.55;width:48%}label{gap:7px;padding:12px}label small{display:none}header{font-size:16px}main{margin:24px auto}}
+</style>
+</head>
+<body>
+<header><b><i></i>Brisa</b><a href="?pagina=ayuda#about">Acerca de Brisa ↗</a></header>
+<main id="today">
+<small>MI ESPACIO</small>
+<h1>Un día a tu ritmo.</h1>
+<section>
+  <div><small>ENFOQUE</small><h2 id="timer">25 minutos</h2><button id="start">Empezar sesión</button></div>
+  <svg viewBox="0 0 300 200" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
+    <circle cx="185" cy="90" r="52" fill="#FCBE82"/>
+    <path d="M-50 180Q64 90 140 126T320 72V240H-50Z" fill="#97BBA7"/>
+    <path d="M-30 200Q53 104 170 150T310 114V210H0Z" fill="#548876"/>
+    <path d="M20 200Q133 130 225 173T350 150V230H0Z" fill="#245445"/>
+    <path d="M103 88q8-2 12 6 8-7 14-4M81 66q8-2 12 6 8-7 14-4" stroke="#28594B" fill="none" stroke-width="2"/>
+  </svg>
+</section>
+<nav><strong>Prioridades</strong><span id="counter" role="status"></span></nav>
+<label><input type="checkbox" checked><span>Preparar la sesión</span><small>09:00</small></label>
+<label><input type="checkbox"><span>Revisar el diseño móvil</span><small>11:30</small></label>
+<label><input type="checkbox"><span>Compartir avances</span><small>16:00</small></label>
+<footer><span>Brisa · Estudio local</span><button id="reset">Reiniciar</button></footer>
+</main>
+<main id="about"><h1>Acerca de Brisa</h1><p>Una pequeña pausa para organizar el día. Marca tus prioridades y comienza una sesión de 25 minutos.</p>
+<a href="./">← Volver a mi espacio</a></main>
+<script>
+const tasks = [...document.querySelectorAll('input')]
+const counter = document.querySelector('#counter')
+const timer = document.querySelector('#timer')
+const start = document.querySelector('#start')
+let remaining = 1500
+let interval
+function update() {
+  counter.textContent = tasks.filter(task => task.checked).length + ' de ' + tasks.length + ' listas'
+}
+function stop() {
+  clearInterval(interval)
+  interval = undefined
+  start.textContent = remaining === 0 ? 'Nueva sesión' : 'Continuar'
+}
+start.onclick = () => {
+  if (interval) return stop()
+  if (!remaining) remaining = 1500
+  start.textContent = 'Pausar'
+  const end = Date.now() + remaining * 1000
+  interval = setInterval(() => {
+    remaining = Math.max(0, Math.ceil((end - Date.now()) / 1000))
+    timer.textContent = Math.floor(remaining / 60) + ':' + String(remaining % 60).padStart(2, '0')
+    if (!remaining) stop()
+  }, 250)
+}
+document.querySelector('#reset').onclick = () => {
+  stop()
+  remaining = 1500
+  timer.textContent = '25 minutos'
+  start.textContent = 'Empezar sesión'
+  tasks.forEach(task => task.checked = task.defaultChecked)
+  update()
+}
+tasks.forEach(task => task.onchange = update)
+update()
+</script>
+</body>
+</html>

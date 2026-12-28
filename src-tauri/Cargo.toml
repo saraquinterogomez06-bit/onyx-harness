@@ -1,0 +1,28 @@
+[package]
+name = "OnyxHarness"
+version.workspace = true
+edition.workspace = true
+publish = false
+build = "build.rs"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+open = "5"
+onyx-core = { path = "../onyx-core" }
+tauri = { version = "2.13", features = ["unstable"] }
+tauri-plugin-notification = "2"
+tauri-plugin-dialog = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tempfile = "3"
+tokio = { version = "1", features = ["rt", "sync", "time", "net", "io-util"] }
+
+[target.'cfg(windows)'.dependencies]
+webview2-com = "0.39"
+windows = { version = "0.62", features = ["Win32_Foundation", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }
+
+[features]
+personal-pro = []
+custom-protocol = ["tauri/custom-protocol"]

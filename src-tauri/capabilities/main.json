@@ -1,0 +1,12 @@
+{
+  "identifier": "main",
+  "description": "La ventana local puede suscribirse a los eventos del motor.",
+  "permissions": [
+    "core:event:allow-listen",
+    "core:event:allow-unlisten",
+    "dialog:allow-open"
+  ],
+  "webviews": [
+    "main"
+  ]
+}
