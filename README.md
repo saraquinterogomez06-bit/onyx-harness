@@ -1,0 +1,118 @@
+# OnyxHarness
+
+Explore a repository, review a patch, and check the result in a browser alongside your chat. OnyxHarness runs its coding engine locally in Rust and gives you control over which models read the project and which model writes the changes.
+
+**Rust message dispatch** · **Two model roles** · **Native browser tabs** · **Pro licenses in the issuer’s desktop edition**
+
+## From a question to a verified patch
+
+1. **Find the relevant code.** The Explorer reads the repository map, searches symbols, and selects files for the task. Assign it a fast, economical model.
+2. **Make the change.** The Architect uses that focused context to propose edits. You can require approval before an action, review diffs and undo a change from the session.
+3. **Check the result.** Open a local preview alongside the conversation. In AI Mode, review the page text or the screenshot before sharing it with the selected model.
+
+The two roles can substantially reduce the number of tokens sent to the more expensive model. Savings depend on repository size, model pricing, cache hits and the task. The session view shows token usage when a provider reports it.
+
+## Choose a plan
+
+| Free | Pro Monthly | Pro Lifetime |
+| :--- | :--- | :--- |
+| **$0** | **€12.99/mo** | **€29.99** |
+| Local workspace, Explorer and Architect | Everything in Free | Everything in Pro Monthly |
+| BYOK, MCP servers, Skills and integrated browser | Parallel solution comparison with Pro strategies | The same Pro features with no subscription renewal |
+| No activation file | Renew with a signed license valid for 32 days from issue | One signed license with no expiry |
+
+**Open-core distribution.** This repository contains the Free application and its Rust engine. The issuer distributes encrypted Pro licenses separately. The current EULA restricts redistribution.
+
+Model providers bill separately. The price of a Pro license covers OnyxHarness features. A monthly license expires at the UTC timestamp printed in the license details. Import your renewed file in **Settings → OnyxHarness Pro**. Your workspace remains accessible after expiry.
+
+## Local performance measurements
+
+| Operation | Reported result | Scope |
+| :--- | ---: | :--- |
+| Rust message dispatch | **0,100 µs** | Median for text validation and local ID assignment across 10,000 calls |
+| SQLite lookup | **0,0227 ms** | Median for a warm SQL query returning five rows |
+| Base RAM | **~3,4 MB** | Project estimate for the base process. A measurement log and a breakdown of WebView memory are unavailable. |
+
+The dispatch measurement ends before scheduling and model inference. The SQL measurement covers the database query alone.
+
+### Message intake and application startup
+
+| Measurement | OnyxHarness / Rust | Node.js or Electron control | Claude Code |
+| :--- | :--- | :--- | :--- |
+| Validate text and assign a local ID, 10,000 samples | p50 **0.100 µs**, p95 **0.200 µs**, p99 **0.200 µs** | Node.js p50 **0.200 µs**, p95 **0.600 µs**, p99 **1.100 µs** | No matching sample |
+| Rust admission including the Tokio engine lock and event channel | **0–2 ms target**. Full test pending | No equivalent sample | No equivalent sample |
+| Launch to first main window handle | **810.072 ms** · Carbon, one launch | Electron unmeasured | Unmeasured |
+| Launch to first visible, enabled browser control | **3,167.447 ms** · same launch | Electron unmeasured | Unmeasured |
+| Launch to usable workspace after history, local index and two render frames | Awaiting an instrumented release | Unmeasured | Unmeasured |
+
+The Rust and Node controls used the same short message, 100 warmups and 10,000 timed calls. Rust used an optimized standalone test of the production admission function with empty lock and channel factories. Node used a standalone JavaScript control with a monotonic ID counter. Clock precision matters at this scale. The table excludes desktop IPC, scheduling, inference and rendering a reply. Node is a runtime control, not an Electron application.
+
+Claude Code’s reported **~49 ms** is an external reference. Its version, fixture and timing boundaries are unknown, so a direct speedup estimate would be misleading. The [Claude Code changelog](https://code.claude.com/docs/en/changelog) distinguishes several kinds of startup and request latency. For a cross-agent comparison, record the same start event and ready condition on the same machine and workspace.
+
+### Pro workspace measurements
+
+Windows x64 · Intel Core i7-7700HQ · local temporary fixtures. Times below include the work inside the stated boundary. Setup, model calls and network requests are excluded.
+
+| Operation | Median | p95 | Scope |
+| :--- | ---: | ---: | :--- |
+| SQLite: read five newest lessons | **0.0227 ms** | **0.0569 ms** | 300 warm SQL reads, five rows materialized |
+| SQLite: read all 512 lessons | **0.3528 ms** | **0.6069 ms** | 300 warm SQL reads, all rows materialized |
+| Two linked Git worktrees, serial | **1,679.794 ms** | — | Three runs, 96 private files per tree |
+| Two linked Git worktrees, parallel | **1,153.982 ms** | — | Three runs, same files and Git options |
+| RepoMap, 96 Rust, TypeScript and Python files | Pending | — | Empty and populated symbol caches measured separately |
+| FuzzyPatcher | Pending | — | Patch rendering and full application timed separately |
+| GitShadow | Pending | — | Initial checkpoint and subsequent snapshots timed separately |
+
+In the Swarm benchmark, parallel worktree setup reduced median elapsed time by **31.3%** in the Git control. Git 2.56.1.windows.2 shared the local object database through detached linked worktrees. Each candidate received a private copy of the editable files, including uncommitted changes. The test checked isolation and removal after every run. The three serial samples were 1,679.794, 1,782.926 and 1,432.601 ms. The three parallel samples were 1,187.130, 1,153.982 and 913.361 ms. This measures Git plus file copying from Node, excluding the Rust scheduler, model inference and verification. The few-millisecond startup goal remains open.
+
+The SQLite control used SQLite 3.54.1, a temporary disk database, WAL, synchronous NORMAL, a covering index and 512 rules for one project. It discarded 20 warmups per case. The five-row control uses LIMIT 5. Production scans up to 512 candidates to find five distinct matching rules. The **0.5 ms** goal applies to the complete Rust recall call, including project lookup, matching and deduplication. The SQL control alone cannot establish that result.
+
+### Reproduce the measurements
+
+Run the following from the repository root. The JavaScript controls require a recent Node.js with node:sqlite and Git on PATH. The Rust suite uses a disposable workspace. The full command may compile dependencies on a fresh machine.
+
+~~~text
+node onyx-core/tests/node-control.mjs
+node onyx-core/tests/sqlite-control.mjs
+node onyx-core/tests/worktree-control.mjs
+cargo test --release -p onyx-core --test benchmark -- --ignored --nocapture --test-threads=1
+~~~
+
+For the short, dependency-free control, compile only onyx-core/tests/admission.rs as an optimized Rust 2021 test with rustc, then run that test binary with --nocapture. The release suite reports nearest-rank p50, p95 and p99 in nanoseconds. Its full dispatch test measures validation, the uncontended Tokio lock, task ID and event-channel creation before asynchronous scheduling. The indexing fixture contains 32 files per grammar. A separate correctness test rewrites a file while preserving length and modification time, then deletes it. A fresh cache does not flush the operating system file cache.
+
+## Sign in from the desktop
+
+In the welcome screen or **Settings**, choose **Continue with ChatGPT** or **Continue with Claude**. Approve access in your system browser. The desktop app uses a random loopback port and PKCE. It stores its own credentials in `the local application profile`. The connected indicator refers to the grant for OnyxHarness. Detected Codex and Claude Code sessions help identify accounts on this computer.
+
+ChatGPT uses the [OpenAI desktop authorization flow](https://developers.openai.com/siwc/token-sharing-open-source/sign-in) and the Responses API. Plan permissions determine which models are available.
+
+Claude requires an approved [linked billing application](https://platform.claude.com/docs/en/manage-claude/oauth-apps/linked-billing) and organization approval. For a private installation, register the loopback redirect and configure the operator’s HTTPS service URL with a trailing slash in `ONYX_CLAUDE_OAUTH_SERVICE` when packaging the app. The operator must provide the OAuth service and store client credentials on the server.
+
+## Connect your tools
+
+- **Bring your own key.** Choose a provider in Settings and assign a model to each role. For FreeLLMAPI, use an OpenAI-compatible endpoint, its base URL and a model ID your account can access. Provider availability and quotas apply.
+- **MCP and Skills.** Connect an MCP server for external tools or save a repeatable workflow as a Skill. Review the proposed connection or procedure before saving.
+- **Native browsing.** Open a tab with **+**, search files or enter a URL. Pick a personal profile to keep sessions locally or browse as a guest. Drag the divider to collapse chat back into its tab.
+- **Language.** English is the default. Choose **Settings → Language → Español** to switch the interface on this device.
+
+## Get started on Windows
+
+Open OnyxHarness, review the agreements, choose a workspace and configure a model provider. Try *“Find the entry point and explain which files handle a new message.”* Then open the project map to check the files the Explorer identified.
+
+**Ctrl+B** toggles the sidebar. **Ctrl+L** focuses the address field in the integrated browser. **Shift+Enter** inserts a new line in chat.
+
+## How Pro activation works
+
+Use the issuer’s desktop distribution for encrypted Pro licenses. Public builds run Free and lack the decryption material for v2 licenses.
+
+Select the **pro.bundle** file issued for your purchase and complete the Pro agreement. The desktop runtime checks the issuer's Ed25519 signature, authenticates the encrypted payload and validates the plan against UTC. Monthly access lasts 32 days from issue. Lifetime access has no expiry. Older, valid v1 licenses use their original public key and remain readable.
+
+The v2 file uses ChaCha20-Poly1305 with a fresh nonce and a SHA-256-derived key. The signature covers the versioned header, nonce, ciphertext and authentication tag. Offline decryption requires key material on the client, so a distributed binary cannot guarantee secrecy against its owner. The issuer keeps the Ed25519 signing key private.
+
+## Source layout
+
+- **onyx-core** contains the Rust engine, repository indexing and license verifier.
+- **src-tauri** connects desktop commands to the engine and manages native webviews.
+- **src** contains the React, TypeScript and Tailwind interface.
+
+Public source builds can run the Free tier without the issuer's keys. The private signing utility and issued bundles are excluded from public distribution.

@@ -1,0 +1,13 @@
+[workspace]
+members = ["onyx-core", "src-tauri"]
+default-members = ["onyx-core"]
+exclude = ["tools/bundle-signer"]
+resolver = "2"
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+
+[profile.release]
+lto = "thin"
+strip = true
