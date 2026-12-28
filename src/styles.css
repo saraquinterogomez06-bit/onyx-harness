@@ -1,0 +1,209 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root { color-scheme: dark; font-synthesis: none; }
+  body { @apply bg-coal font-sans text-ivory text-sm antialiased; }
+  body, #root { height: 100dvh; overflow: hidden; }
+  button, summary { @apply cursor-pointer transition-colors; }
+  button:disabled { cursor: default; }
+  :focus-visible { outline: 2px solid #9B9B9B; outline-offset: 3px; }
+  svg { flex: none; }
+  .lucide { stroke-width: 1.75; }
+  * { scrollbar-width: thin; scrollbar-color: #323232 transparent; }
+  ::selection { background: #323232; color: #fff; }
+  h3 { @apply text-muted font-bold text-xs; }
+  kbd, pre, code { @apply font-mono; }
+  small { @apply text-muted text-xs leading-relaxed; }
+  summary { list-style: none; }
+  summary::-webkit-details-marker { display:none; }
+}
+
+@layer components {
+  .shell { @apply h-full flex; }
+  .app-content { @apply flex flex-col flex-1 min-w-0 min-h-0; container: desktop-content / inline-size; }
+  .shell > aside[hidden] { display:none; }
+  .row { @apply flex items-center; }
+  .icon { @apply grid place-items-center w-8 h-8 rounded-lg shrink-0 text-muted hover:text-ivory hover:bg-white/5; }
+  .icon svg { width: 18px; height: 18px; }
+  .divider { @apply h-4 w-px bg-edge mx-2 shrink-0; }
+  aside { @apply flex flex-col border-r border-edge shrink-0 px-3 py-5; width: 236px; background:#171717; }
+  aside h3 { @apply uppercase font-bold tracking-[.13em] text-[10px] mb-2 px-3 mt-7; color:#9B9B9B; }
+  .nav, .project, .new { @apply flex items-center rounded-lg gap-3 text-[13px] w-full font-semibold; padding: 10px 12px; }
+  .nav { @apply text-muted; min-height: 40px; }
+  .nav svg { width: 17px; height: 17px; }
+  .nav:hover, .project:hover { @apply text-ivory bg-white/[.04]; }
+  .project { padding: 8px 11px 12px; }
+  .new { @apply mt-2 border text-ivory; background:#212121; border-color:#2A2A2A; }
+  .new:hover { background:#2A2A2A; }
+  .current { @apply bg-glass text-ivory; }
+
+  main { @apply flex flex-1 flex-col min-w-0 relative; }
+  .viewport { @apply flex-1 overflow-y-auto min-h-0; overscroll-behavior:contain; }
+  .welcome {
+    @apply flex flex-col items-center justify-center relative isolate mx-auto;
+    padding: 42px 0 30px;
+    min-height: 100%;
+    overflow: hidden;
+  }
+  .intro { @apply text-center; position: relative; width:100%; margin-top: 89px; margin-bottom: 36px; }
+  .intro h2 { font-size: clamp(29px, 3.2vw, 40px); font-weight: 680; letter-spacing: -.046em; line-height:1.28; }
+  .intro p { @apply text-muted font-medium mt-3 text-[13px]; }
+  .intro p span { @apply text-neutral-300; }
+  .welcome section, footer, .thread, .problem { width:min(780px, calc(100% - 72px)); }
+  .quick {
+    @apply flex items-center text-left border border-edge rounded-2xl gap-3.5 relative;
+    min-height: 94px;
+    padding: 18px 38px 18px 18px;
+    background:#323232;
+    box-shadow: inset 0 1px 0 #ECECEC03, 0 4px 10px #0001;
+    --tint:#BDBDBD;
+    transition:background .22s, transform .22s, border-color .22s;
+  }
+  .tile {
+    @apply grid shrink-0 place-items-center rounded-xl;
+    color:var(--tint);
+    width:42px;
+    height:42px;
+    background: color-mix(in srgb,var(--tint) 11%,transparent);
+    border:1px solid color-mix(in srgb,var(--tint) 12%,transparent);
+  }
+  .quick strong { @apply block font-bold text-[14px]; letter-spacing:-.014em; }
+  .quick small { @apply block mt-1; }
+  .arrow { @apply absolute top-4 right-4; color:#9B9B9B; transition:transform .2s; }
+  .quick:enabled:hover { transform:translateY(-2px); border-color:color-mix(in srgb,var(--tint) 36%,#212121); background:#212121; }
+  .quick:hover .arrow { color:var(--tint); transform:translate(1px,-1px); }
+  .shortcuts { @apply flex items-center justify-center flex-wrap mt-6 gap-2; }
+  .shortcuts button { @apply flex items-center gap-2 text-xs font-mono text-muted rounded-lg border border-edge px-3 py-2 hover:text-ivory hover:bg-glass; }
+  footer { @apply mx-auto pt-3 pb-4; }
+  .composer {
+    @apply rounded-[20px] relative;
+    padding: 17px 15px 13px;
+    background:#323232;
+    border: 1px solid transparent;
+    box-shadow: 0 8px 42px #0002;
+    transition: box-shadow .25s;
+  }
+  .composer:focus-within {
+    background:#323232;
+    box-shadow: 0 0 0 3px #9B9B9B07,0 0 34px #9B9B9B10;
+  }
+  textarea {
+    @apply resize-none block w-full bg-transparent mb-4 px-1.5 leading-6 text-[15px];
+    outline:none !important;
+  }
+  textarea::placeholder { color:#BDBDBD; }
+  .model { @apply text-xs text-muted font-semibold hover:text-ivory; max-width:42%; }
+  .send { @apply grid place-items-center rounded-xl shrink-0 w-9 h-9 text-coal; background:#ECECEC; }
+  .send:disabled { opacity:.64; }
+  .send:enabled:hover { box-shadow:0 0 18px #9B9B9B42; }
+  .send svg { stroke-width:2.4; }
+  .hints { @apply flex items-center justify-center gap-5 mt-3 text-[11px] text-[#BDBDBD]; }
+  kbd { font-size:10px; @apply mr-1 border border-edge rounded px-1.5 py-0.5; }
+  .commands { @apply absolute px-2 py-2 bg-glass rounded-xl border border-edge z-10 shadow-2xl overflow-auto; bottom:calc(100% + 8px); left:0; width:min(100%,380px); max-height: min(45vh,380px); }
+  .commands b { @apply font-mono text-onyx; }
+  .commands .current { @apply bg-onyx/10; }
+
+  .thread { @apply mx-auto pt-8; }
+  .turn { @apply mb-8 text-sm; overflow-wrap:anywhere; }
+  .request { @apply ml-auto px-5 py-3.5 mb-6 leading-relaxed whitespace-pre-wrap w-fit; max-width:86%; background:#212121; border-radius:17px 17px 4px 17px; }
+  .timeline { @apply pl-5 ml-2 border-l border-edge flex flex-col gap-2 mt-3; }
+  .phase { @apply flex items-center gap-3 rounded-xl text-xs text-muted px-3 py-2.5 bg-glass border border-edge; width:min(340px,100%); animation:enter .22s ease-out; }
+  .phase.live { @apply border-onyx/40 text-onyx; }
+  .failed { @apply text-rose-300; }
+  .prose { line-height:1.85; }
+  .prose :is(p,ol,ul,pre,blockquote,table) { margin-bottom:.85em; }
+  .prose :is(h1,h2,h3,h4) { @apply font-bold text-ivory text-base mt-5 mb-2; }
+  .prose ul { list-style:disc; padding-left:1.4em; }
+  .prose ol { list-style:decimal; padding-left:1.4em; }
+  .prose blockquote { @apply border-l-2 border-onyx text-muted pl-4; }
+  .prose pre,.diff pre { @apply overflow-auto p-4 bg-[#171717] text-[12px] leading-5; }
+  .prose pre { @apply rounded-lg border border-edge; }
+  .prose :not(pre) > code { @apply bg-edge text-neutral-300 rounded px-1.5; font-size:.9em; }
+  .prose table { @apply overflow-auto block; }
+  .prose td,.prose th { @apply border border-edge p-2; }
+  .usage { @apply flex items-center gap-x-5 gap-y-1 flex-wrap text-xs text-muted mt-4; }
+  .diff { @apply rounded-xl border border-edge bg-glass overflow-hidden mt-4 text-xs; }
+  .file { @apply border-t border-edge font-mono; }
+  .file summary { @apply px-4 py-3 hover:bg-white/5; }
+  .file[open] .caret { transform:rotate(90deg); }
+  .diff pre { padding:8px 0; max-height:45vh; }
+  .diff pre span { display:block; min-width:100%; width:max-content; padding:0 12px; }
+  .ins { @apply bg-sage/10 text-sage; }
+  .del { @apply bg-rose-400/10 text-rose-300; }
+  .hunk { @apply bg-onyx/10 text-onyx; }
+  .problem,.issue { @apply text-rose-200 bg-rose-500/10 border border-rose-400/20 rounded-lg p-3 whitespace-pre-wrap text-xs leading-5 overflow-auto; max-height:35vh; overflow-wrap:anywhere; }
+
+  dialog {
+    @apply m-auto p-6 text-ivory bg-glass rounded-2xl border border-[#323232] shadow-2xl;
+    width:min(540px,94vw);
+    max-height:88vh;
+    animation:enter .18s ease-out;
+  }
+  dialog::backdrop { background:#171717BA; backdrop-filter:blur(6px); }
+  dialog input,dialog select {
+    @apply block w-full px-3 py-2.5 rounded-lg border border-[#323232] bg-coal text-ivory text-sm;
+  }
+  dialog label { @apply grid gap-2 text-xs text-muted font-semibold; }
+  dialog fieldset { min-width:0; }
+  dialog h3 { @apply text-sm text-ivory mt-3; }
+  .stack { @apply flex flex-col gap-3; }
+  .detail { @apply whitespace-pre-wrap text-xs leading-5 text-muted font-sans mb-4 overflow-auto; max-height:48vh; overflow-wrap:anywhere; }
+  .provider { @apply p-3 rounded-lg border border-[#323232]; }
+  .provider summary { @apply font-semibold hover:text-onyx; }
+  .actions { @apply flex items-center justify-end gap-4 mt-4; }
+  .secondary,.primary { @apply flex items-center justify-center gap-2 text-xs font-bold rounded-lg px-3 py-2.5; }
+  .secondary { @apply border border-[#323232] bg-white/5 hover:bg-white/10; }
+  .primary { @apply text-coal bg-onyx hover:bg-white; }
+  dialog button:disabled { opacity:.5; }
+}
+
+@media (max-width:939px) {
+}
+@media (max-width:700px) {
+  .status { margin-left:3px; }
+  .welcome section, footer, .thread, .problem { width:calc(100% - 32px); }
+  .quick { min-height:76px; padding:12px 30px 12px 12px; gap:10px; }
+  .quick small { font-size:11px; }
+  .shortcuts button { gap:5px; padding:6px; }
+  .model { max-width:52%; }
+  .hints { gap:8px; }
+  .hints button { max-width:130px; }
+  .hints>span { white-space:nowrap; }
+}
+@media (max-width:639px) {
+  .intro { margin:78px 0 24px; }
+  .welcome { padding-top:20px; }
+}
+@media (max-height:740px) and (min-width:640px) {
+  .welcome { padding:16px 0 22px; }
+  .intro { margin:68px 0 22px; }
+  .quick { min-height:76px; padding-block:14px; }
+  .shortcuts { margin-top:16px; }
+  footer { padding-bottom:10px; }
+}
+@keyframes enter { from { opacity:0; transform:translateY(4px) } }
+@media (prefers-reduced-motion: reduce) {
+  *,*::before,*::after { animation:none !important; transition:none !important; }
+}
+
+@media (max-width: 700px) {
+  .hints { flex-wrap:wrap; }
+  .hints button { max-width:32%; }
+}
+
+.diff pre span.hidden { display:none; }
+.viewport { overflow-anchor:none; }
+.turn .prose:empty { display:none; }
+.composer button:focus-visible { outline-offset:1px; }
+
+@media (min-width:640px) and (max-height:650px) {
+  .welcome { padding-top:16px; }
+  .intro { margin:56px 0 16px; }
+  .intro h2 { font-size:29px; }
+  .intro p { margin-top:5px; }
+  .quick { min-height:68px; padding-block:10px; }
+  .shortcuts { margin-top:12px; }
+  aside h3 { margin-top:16px; }
+}
