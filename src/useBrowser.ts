@@ -139,6 +139,17 @@ export function useBrowser(chatId: string) {
     if (!id) select('chat')
   }, [sessions])
 
+  const lastSite = useRef(0)
+  useEffect(() => {
+    if (current.id) lastSite.current = current.id
+  }, [current.id])
+
+  function toggleBrowser() {
+    if (!workspace) openWorkspace()
+    else if (sites.length) activate(sites.find(site => site.id === lastSite.current)?.id ?? sites[0].id)
+    else add()
+  }
+
   function openWorkspace() {
     activate(workspacePage.id)
   }
@@ -240,12 +251,16 @@ export function useBrowser(chatId: string) {
         if (name === 'browser-title') change(id, { title: value })
         else if (/^https?:/.test(value)) change(id, { url: value })
       }))
+    off.push(listen<string>('browser-hide', ({payload}) => {
+      const session = sessions.get(activeChat.current)
+      if (session.activeTabId === Number(payload.split('-').at(-1))) activate(0)
+    }))
     off.push(listen<[string,string]>('browser-open', ({payload: [label, url]}) => {
       const owner = sessions.owner(Number(label.split('-').at(-1)))
       if (owner) sessions.add(owner, url)
     }))
     return () => { for (const job of off) void job.then(dispose => dispose()) }
-  }, [change, sessions])
+  }, [activate, change, sessions])
 
   useEffect(() => {
     if (workspace || !target || !desktop || drag) return
@@ -297,7 +312,7 @@ export function useBrowser(chatId: string) {
   }
   const effectiveProfile: Profile | undefined = profile ?? (target ? 'guest' : undefined)
   return { sessions, sessionError, profile: effectiveProfile, chooseProfile, fileFilter, setFileFilter, show:add, close, reset, tab, select, percent, setPercent, locals, target, location: target,
-    pages, current, workspace, openWorkspace, recent, mobile, setMobile, activate, remove, home, add, change, collapsed, collapse, problem, setProblem, drag,
+    pages, current, workspace, openWorkspace, toggleBrowser, recent, mobile, setMobile, activate, remove, home, add, change, collapsed, collapse, problem, setProblem, drag,
     setDrag, remember, probe, capturing, setCapturing }
 }
 export type BrowserState = ReturnType<typeof useBrowser>

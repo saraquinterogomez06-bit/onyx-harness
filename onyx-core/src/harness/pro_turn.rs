@@ -45,8 +45,9 @@ impl HarnessEngine<'_> {
         let strategies = license.strategies();
         ensure!(!strategies.is_empty(), "{}", crate::pro::runtime::EXPIRED);
         self.progress(State::Swarming)?;
+        let profile = self.router.profile;
         for i in 0..strategies.len() {
-            let (provider, model) = SmartRouter::route(self.cfg, if i == 1 { Task::Read } else { Task::Design })?;
+            let (provider, model) = SmartRouter::route(self.cfg, profile.task(if i == 1 { Task::Read } else { Task::Design }))?;
             self.authorize_model(&provider, &model).await?;
         }
         // The model requests already run concurrently via join_all below.
@@ -60,7 +61,7 @@ impl HarnessEngine<'_> {
             let system = &instructions;
             async move {
                 let task = if i == 1 { Task::Read } else { Task::Design };
-                let (provider, model) = SmartRouter::route(cfg, task)?;
+                let (provider, model) = SmartRouter::route(cfg, profile.task(task))?;
                 let prompt = json!({"task":context,"strategy":strategy}).to_string();
                 let tools = [agent::patch()];
                 let req = Request { model: &model, system, prompt: &prompt, tools: &tools,

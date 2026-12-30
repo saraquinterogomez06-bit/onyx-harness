@@ -4,6 +4,7 @@ use anyhow::Result;
 
 #[derive(Default)]
 pub struct SmartRouter {
+    pub profile: RoutingProfile,
     pub turn: TurnUsage,
     pub input: u64,
     pub output: u64,
@@ -47,6 +48,25 @@ fn price(cfg: &Config, provider: &ApiProvider, model: &str, usage: Usage) -> Opt
         + output as f64 * completion)
         / 1e6;
     (value.is_finite() && value >= 0.).then_some(value)
+}
+
+#[derive(Clone, Copy, Default, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum RoutingProfile {
+    #[default]
+    Auto,
+    Explorer,
+    Architect,
+}
+
+impl RoutingProfile {
+    pub fn task(self, task: Task) -> Task {
+        match self {
+            Self::Auto => task,
+            Self::Explorer => Task::Read,
+            Self::Architect => Task::Design,
+        }
+    }
 }
 
 pub enum Task {

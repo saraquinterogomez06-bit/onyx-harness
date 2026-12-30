@@ -167,6 +167,10 @@ impl Engine {
         crate::git::shadow::Shadow::open(&self.root, &self.dir)?.changes(checkpoint)
     }
 
+    pub fn set_routing_profile(&mut self, profile: crate::llm::router::RoutingProfile) {
+        self.router.profile = profile;
+    }
+
     pub fn turn_usage(&self) -> &crate::llm::router::TurnUsage {
         &self.router.turn
     }

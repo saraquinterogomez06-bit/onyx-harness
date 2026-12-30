@@ -10,6 +10,7 @@ import {
   advance, desktop, rpc, subscribe, type Choice, type Config, type FileDiff,
   type AgentPrompt, type HarnessEvent, type Question, type Summary, type Turn,
 } from './bridge'
+import { ChangedFiles, ExportChat, needsProvider, QuickStart } from './ChatTools'
 import { Composer, Sidebar, Welcome } from './Workspace'
 import { QuickSetup, Preferences, ProjectPicker, SecurityDialog } from './Panels'
 import { ResponseCard } from './Conversation'
@@ -39,14 +40,16 @@ export default function App() {
   }, [web.workspace, foldedBy])
   useEffect(() => {
     const hotkey = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'b') {
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 'b') {
         e.preventDefault()
-        toggleSidebar()
+        if (e.repeat || pauseBrowser) return
+        if (e.shiftKey) toggleSidebar()
+        else web.toggleBrowser()
       }
     }
     window.addEventListener('keydown', hotkey)
     return () => window.removeEventListener('keydown', hotkey)
-  }, [web.workspace, sidebar])
+  })
   const [toolbar, setToolbar] = useState<HTMLDivElement | null>(null)
   const accumulated = useRef('')
   const savedScroll = useRef(0)
@@ -60,6 +63,8 @@ export default function App() {
   const chatProject = useRef<string>()
   const [busy, setBusy] = useState(false)
   const [pending, setPending] = useState(false)
+  const [profile, setProfile] = useState('auto')
+  const [manual, setManual] = useState(false)
   const [panel, setPanel] = useState<Panel>()
   const [dialog, setDialog] = useState<Question>()
   const [prompt, setPrompt] = useState<AgentPrompt>()
@@ -254,7 +259,8 @@ export default function App() {
         await loadChats(config)
         setConfig(config)
         if (config.warning) { setError(config.warning); setPanel('settings') }
-        if (config.stage !== 'workspace') setPanel('settings')
+        const quickStart = config.stage === 'connect' && needsProvider(config)
+        if (config.stage !== 'workspace' && !quickStart) setPanel('settings')
         await demoProfile(config)
         if (config.stage === 'workspace') await index()
         if (mounted) setBootstrap('ready')
@@ -314,7 +320,7 @@ export default function App() {
       window.removeEventListener('focus', verifyPlan)
     }
   }, [cfg?.pro, cfg?.pro_expires_at, busy, pending])
-  const dismiss = () => { setError(''); setPanel(undefined) }
+  const dismiss = () => { setManual(false); setError(''); setPanel(undefined) }
   const choose = () => {
     setError('')
     if (!desktop) {
@@ -332,6 +338,10 @@ export default function App() {
       setConfig(config)
       if (config.warning) setError(config.warning)
       if (command === 'set_approval_mode') return
+      if (config.stage === 'connect' && command === 'accept_eula' && needsProvider(config) && !config.warning) {
+        dismiss()
+        return
+      }
       if (command === 'set_workspace' && config.workspace !== cfg?.workspace) {
         following.current = true
         setTurns([])
@@ -342,7 +352,8 @@ export default function App() {
       }
       if (config.stage === 'workspace') {
         await loadChats(config)
-        if (!['start_oauth_login', 'disconnect_oauth', 'remove_api_key', 'set_api_key', 'select_provider', 'add_provider'].includes(command)) dismiss()
+        const providerChange = ['start_oauth_login', 'disconnect_oauth', 'remove_api_key', 'set_api_key', 'select_provider', 'add_provider']
+        if (!panel || !providerChange.includes(command)) dismiss()
         if (command === 'set_workspace' || !summary) index()
         if (command !== 'set_workspace' && command !== 'add_provider' && command !== 'select_provider') await demoProfile(config)
       } else setPanel('settings')
@@ -377,6 +388,22 @@ export default function App() {
     finally { setPending(false) }
   }
 
+  async function switchProfile(next: string) {
+    setPending(true)
+    try {
+      await rpc('set_routing_profile', { profile: next })
+      setProfile(next)
+    } catch (e) { setError(String(e)) }
+    finally { setPending(false) }
+  }
+
+  function shareUrl(url: string) {
+    web.select('chat')
+    web.collapse(false)
+    setDraft(text => text ? text + '\n' + url : url)
+    requestAnimationFrame(() => document.querySelector<HTMLTextAreaElement>('.composer textarea')?.focus())
+  }
+
   async function run(value: string, jpeg?: string) {
     if (active.current || pending) return
     setError('')
@@ -388,12 +415,23 @@ export default function App() {
       setError(ui("El perfil aún no está disponible. Vuelve a abrir la aplicación."))
       return
     }
+    if (!jpeg && value === '/clear') {
+      if (cfg.stage === 'workspace') await fresh()
+      else setDraft('')
+      return
+    }
+    if (!jpeg && value === '/browser') {
+      if (draft.trim().startsWith('/')) setDraft('')
+      if (!split) web.toggleBrowser()
+      else web.collapse(true)
+      return
+    }
     if (value === '/preview' && !jpeg) {
       web.add()
       if (draft.trim() === value) setDraft('')
       return
     }
-    if (!jpeg && (value === '/settings' || cfg.stage !== 'workspace')) {
+    if (!jpeg && (value === '/settings' || cfg.stage !== 'workspace' || (onboarding && turns.length === 0))) {
       if (!value.startsWith('/') && !value.endsWith('_setup') && cfg.stage !== 'workspace') setDraft(value)
       if (value === '/settings' && draft.trim() === value) setDraft('')
       setPanel('settings')
@@ -441,7 +479,7 @@ export default function App() {
           id = await rpc<number>('send_message', { message: value })
       }
       task.id = id
-      if (!jpeg && draft.trim() === value) setDraft('')
+      if (!jpeg && (draft.trim() === value || value.startsWith('/undo ') && draft.trim() === '/undo')) setDraft('')
       setTurns(prev => [...prev, { id, prompt: jpeg ? ui("Vista del navegador ·") + value : label, steps: [], text: '', baseline: cfg.savings?.[0] }])
       for (const event of task.events) {
         receive(event)
@@ -464,7 +502,9 @@ export default function App() {
     setDialog(current => current?.dialog_id === dialogId ? undefined : current)
   }
 
-  const latest = turns.findLast(turn => turn.checkpoint && !turn.undone)
+  const latest = turns.findLast(turn => turn.checkpoint && !turn.undone && turn.changes?.length !== 0)
+  const onboarding = cfg && ['connect', 'workspace'].includes(cfg.stage) && needsProvider(cfg)
+
   return <div className="shell" onDragStart={e => {
     if (e.dataTransfer.types.includes(tabMime)) setMovingTab(true)
   }} onDragEnd={() => setMovingTab(false)} onDrop={() => setMovingTab(false)}>
@@ -473,7 +513,7 @@ export default function App() {
     </div>}
     <Sidebar moveTab={moveTab} visible={sidebar} cfg={cfg} turns={turns} chats={chats} current={chat?.id} run={run} fresh={fresh} busy={blocked} choose={choose} reveal={web.openWorkspace} costs={() => run('/cost')}/>
     <div className="app-content">
-      <PageTabs web={web} toolbar={setToolbar} sidebar={sidebar} toggleSidebar={toggleSidebar}/>
+      <PageTabs exportButton={<ExportChat turns={turns} report={setNotice}/>} web={web} toolbar={setToolbar} sidebar={sidebar} toggleSidebar={toggleSidebar}/>
       <div className="flex flex-1 min-h-0 relative">
         <main hidden={split && web.collapsed} className={split ? 'work-split' : ''}>
           {split && !web.collapsed && <WorkTabs web={web} turns={turns}/>}
@@ -486,7 +526,9 @@ export default function App() {
             savedScroll.current = el.scrollTop
             following.current = el.scrollHeight - el.scrollTop - el.clientHeight < 70
           }}>
-            {turns.length === 0 ? <Welcome summary={summary} loading={loading} busy={blocked} run={run}/> :
+            {!turns.length && onboarding ? <QuickStart save={save} busy={blocked}
+              configure={() => { setManual(true); setPanel('settings') }}/> :
+            turns.length === 0 ? <Welcome summary={summary} loading={loading} busy={blocked} run={run}/> :
               <div className="thread">
                 {turns.map(turn => <div key={turn.id} id={'task-' + turn.id}>
                   <ResponseCard turn={turn} canUndo={!blocked && latest?.id === turn.id}
@@ -499,21 +541,22 @@ export default function App() {
             <AlertCircle size={16}/><span className="flex-1">{ui(error)}</span>
             <button onClick={() => setError('')} aria-label={ui("Cerrar aviso")}><X size={15}/></button>
           </div>}
-          <Composer run={run} cfg={cfg} busy={blocked} setApproval={ask => save('set_approval_mode', { ask })} draft={draft} change={setDraft}
+          {latest && <ChangedFiles turn={latest} busy={blocked} undo={() => run('/undo ' + latest.checkpoint)}/>}
+          <Composer profile={profile} setProfile={switchProfile} report={setError} run={run} cfg={cfg} busy={blocked} setApproval={ask => save('set_approval_mode', { ask })} draft={draft} change={setDraft}
             folder={choose} narrow={!sidebar && !split} expand={() => foldSidebar(undefined)}/>
           </div>
           {split && !web.collapsed && web.tab !== 'chat' && error && <button className="problem mx-auto" onClick={() => setError('')}>{ui(error)} ×</button>}
         </main>
         {split && <>
           <Separator web={web}/>
-          <Browser key={chat?.id} folder={choose} workspace={cfg?.workspace} web={web} sidebar={sidebar} toolbar={toolbar} paused={pauseBrowser || (desktop && !cfg && !error)} disabled={blocked || cfg?.stage !== 'workspace'}
+          <Browser shareUrl={shareUrl} key={chat?.id} folder={choose} workspace={cfg?.workspace} web={web} sidebar={sidebar} toolbar={toolbar} paused={pauseBrowser || (desktop && !cfg && !error)} disabled={blocked || cfg?.stage !== 'workspace'}
             analyze={run}/>
         </>}
       </div>
     </div>
     {(panel === 'skill_setup' || panel === 'mcp_setup') &&
       <QuickSetup skill={panel === 'skill_setup'} close={dismiss} run={run}/>}
-    {panel === 'settings' && cfg && <Preferences cfg={cfg} save={save} close={dismiss}
+    {panel === 'settings' && cfg && <Preferences manual={manual} cfg={cfg} save={save} close={dismiss}
       folder={choose} pending={pending} error={error}/>}
     {panel === 'folder' && <ProjectPicker select={path => save('set_workspace', { path })} close={dismiss} error={error}/>}
     {prompt && <div className="question-overlay">

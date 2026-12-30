@@ -5,7 +5,7 @@ use chrono::Utc;
 use rand::{rngs::OsRng, RngCore};
 use reqwest::{Client, Url};
 use serde::{Deserialize, Serialize};
-use serde_json::{json, Value};
+use serde_json::Value;
 use sha2::{Digest, Sha256};
 use std::{collections::BTreeMap, fs, time::Duration};
 use tokio::{

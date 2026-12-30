@@ -2,7 +2,7 @@ use crate::{
     config::{ApiProvider, Config},
     context::repo_map::RepoMap,
     git::shadow::Shadow,
-    llm::{gateway::Gateway, router::SmartRouter, types::*},
+    llm::{gateway::Gateway, router::{RoutingProfile, SmartRouter, Task}, types::*},
     tools::{fs_tools::*, patcher::apply_patch, verifier::verify_project},
 };
 use anyhow::Result;
@@ -164,6 +164,14 @@ fn routes_and_charges() -> Result<()> {
         SmartRouter::route(&cfg, "Lee y modifica el parser")?.1,
         cfg.architect_model
     );
+    for (profile, task, expected) in [
+        (RoutingProfile::Auto, Task::Read, &cfg.explorer_model),
+        (RoutingProfile::Auto, Task::Design, &cfg.architect_model),
+        (RoutingProfile::Explorer, Task::Design, &cfg.explorer_model),
+        (RoutingProfile::Architect, Task::Read, &cfg.architect_model),
+    ] {
+        assert_eq!(&SmartRouter::route(&cfg, profile.task(task))?.1, expected);
+    }
     router.record(
         &cfg,
         &p,

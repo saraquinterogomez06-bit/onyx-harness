@@ -28,6 +28,15 @@ export function changeLanguage(next: Language) {
 document.documentElement.lang = language
 
 const english: Record<string, string> = {
+  "Exportar chat a Markdown": "Export chat to Markdown",
+  "Chat exportado": "Chat exported",
+  "archivo modificado": "file modified",
+  "archivos modificados": "files modified",
+  "Error al copiar": "Copy failed",
+  "Buscando archivos…": "Searching files…",
+  "Sin resultados": "No results",
+  "Barra lateral (Ctrl+Shift+B)": "Sidebar (Ctrl+Shift+B)",
+  "Usuario": "User",
   "¿En qué trabajamos?": "What are we working on?",
   "¿Qué quieres revisar?": "What would you like to review?",
   "» para continuar": "” to continue",

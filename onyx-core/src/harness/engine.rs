@@ -155,7 +155,7 @@ impl<'a> HarnessEngine<'a> {
             Role::Guard => (Task::Design, guard::SYSTEM, false),
             Role::Fixer => (Task::Design, FIXER_SYSTEM_PROMPT, false),
         };
-        let (provider, model) = SmartRouter::route(self.cfg, task)?;
+        let (provider, model) = SmartRouter::route(self.cfg, self.router.profile.task(task))?;
         self.authorize_model(&provider, &model).await?;
         let instructions = if internal {
             system.to_owned()

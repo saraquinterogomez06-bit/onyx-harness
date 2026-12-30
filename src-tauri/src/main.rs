@@ -68,6 +68,45 @@ impl Desktop {
 }
 
 #[tauri::command]
+fn set_routing_profile(state: State<'_, Desktop>, profile: onyx_core::llm::router::RoutingProfile) -> Response<()> {
+    state.acquire()?.set_routing_profile(profile);
+    Ok(())
+}
+
+#[tauri::command]
+async fn workspace_files(state: State<'_, Desktop>) -> Response<Vec<PathBuf>> {
+    let root = state.acquire()?.workspace().to_owned();
+    tauri::async_runtime::spawn_blocking(move || {
+        onyx_core::tools::fs_tools::list_files(&root).map_err(|e| e.to_string())
+    }).await.map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn export_chat(app: AppHandle, markdown: String) -> Response<bool> {
+    use tauri_plugin_dialog::DialogExt;
+    tauri::async_runtime::spawn_blocking(move || {
+        let Some(file) = app.dialog().file()
+            .set_file_name("OnyxHarness.md")
+            .add_filter("Markdown", &["md"])
+            .blocking_save_file() else { return Ok(false) };
+        let mut path = file.into_path().map_err(|e| e.to_string())?;
+        if path.extension().is_none() {
+            path.set_extension("md");
+        }
+        if !path.extension().is_some_and(|ext| ext.eq_ignore_ascii_case("md")) {
+            return Err("Selecciona un archivo .md".into());
+        }
+        std::fs::write(path, markdown).map_err(|e| e.to_string())?;
+        Ok(true)
+    }).await.map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+fn star_on_github() -> Response<()> {
+    open::that("https://github.com/saraquinterogomez06-bit/onyx-harness").map_err(|e| e.to_string())
+}
+
+#[tauri::command]
 fn set_approval_mode(state: State<'_, Desktop>, ask: bool) -> Response<Settings> {
     state.acquire()?.set_approval_mode(ask).map_err(|e| e.to_string())
 }
@@ -390,6 +429,7 @@ fn desktop_commands() -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool + Send 
             browser_sessions::load_chat_browser_state, browser_sessions::save_chat_browser_state,
             startup_ready, browser::preview, browser::capture_preview, browser::local_online,
             send_view, demo_server, personal_trial, project_map, trial_mode,
+            workspace_files, set_routing_profile, export_chat, star_on_github,
             project_summary, get_changes, new_session, get_config, start_oauth_login, disconnect_oauth, get_auth_status, set_workspace, get_agreements, accept_eula, add_provider,
             set_api_key, remove_api_key, select_provider, set_models, list_models, set_approval_mode,
             select_pro_bundle, accept_pro_nda, cancel_pro_nda,

@@ -1,5 +1,5 @@
 import { ui } from './i18n'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import Markdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import {
@@ -54,6 +54,22 @@ export function Diff({ path, patch }: { path: string; patch: string }) {
   </details>
 }
 
+function CodeBlock({ children }: { children?: React.ReactNode }) {
+  const pre = useRef<HTMLPreElement>(null)
+  const [status, setStatus] = useState('Copy')
+  return <div className="code-block">
+    <button onClick={async () => {
+      const code = pre.current?.textContent ?? ''
+      try {
+        await navigator.clipboard.writeText(code.replace(/\n$/, ''))
+        setStatus('Copied ✓')
+      } catch { setStatus(ui('Error al copiar')) }
+      window.setTimeout(() => setStatus('Copy'), 1800)
+    }}>{status}</button>
+    <pre ref={pre}>{children}</pre>
+  </div>
+}
+
 export function ResponseCard({ turn, canUndo, undo }: {
   turn: Turn; canUndo: boolean; undo: () => void
 }) {
@@ -89,6 +105,7 @@ export function ResponseCard({ turn, canUndo, undo }: {
     </div>}
     <div className="prose">
       <Markdown remarkPlugins={[remarkGfm]} components={{
+        pre: CodeBlock,
         img: ({alt}) => <span>{alt}</span>,
         a: ({children, href}) => <span title={href} className="text-onyx">{children}</span>
       }}>{text}</Markdown>
@@ -104,6 +121,7 @@ export function ResponseCard({ turn, canUndo, undo }: {
     </section>}
     {usage?.partial && !total && <p className="usage">{ui("El proveedor no informó del uso de tokens.")}</p>}
     {usage && !!total && <div className="usage" title={ui("Tokens de entrada reutilizados desde la caché del proveedor")}>
+      <span className="token-badge">{total.toLocaleString()} tokens</span>
       <span>{usage.partial ? ui("Uso parcial ·") : ''}{usage.input.toLocaleString('es')} {ui("de entrada")}</span>
       <span>{usage.output.toLocaleString('es')} {ui("de salida")}</span>
       {usage.savings && turn.baseline !== undefined &&

@@ -140,7 +140,7 @@ export function Inspector({ tab, turns, busy, undo, workspace, output, filter, s
   </div>
 }
 
-export function PageTabs({ web, toolbar, sidebar, toggleSidebar }: Props & { sidebar: boolean; toggleSidebar: () => void; toolbar: (node: HTMLDivElement | null) => void }) {
+export function PageTabs({ exportButton, web, toolbar, sidebar, toggleSidebar }: Props & { exportButton: React.ReactNode; sidebar: boolean; toggleSidebar: () => void; toolbar: (node: HTMLDivElement | null) => void }) {
   const id = web.current.id
   const strip = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
@@ -150,7 +150,12 @@ export function PageTabs({ web, toolbar, sidebar, toggleSidebar }: Props & { sid
   return <div className="browser-chrome shared-strip" data-controls={!web.workspace}>
     <div className="browse-head">
       <button className="icon" aria-expanded={sidebar} aria-label={ui("Alternar barra lateral")}
-        title={ui("Barra lateral (Ctrl+B)")} onClick={toggleSidebar}><PanelLeft/></button>
+        title={ui("Barra lateral (Ctrl+Shift+B)")} onClick={toggleSidebar}><PanelLeft/></button>
+      {exportButton}
+      <button className="browser-toggle row" aria-pressed={!web.workspace} title={ui("Navegador integrado") + ' (Ctrl+B)'}
+        aria-label={ui("Navegador integrado") + ' · ' + (web.pages.length - 1)} onClick={web.toggleBrowser}>
+        <Globe size={15}/>{web.pages.length - 1}
+      </button>
       <div className="tab-group">
       <div ref={strip} className="page-tabs" role="tablist" aria-label={ui("Pestañas")}>
         {web.pages.map(item => {
@@ -189,7 +194,8 @@ export function PageTabs({ web, toolbar, sidebar, toggleSidebar }: Props & { sid
   </div>
 }
 
-export function Browser({ web, paused, disabled, analyze, toolbar, sidebar, folder, workspace }: Props & {
+export function Browser({ shareUrl, web, paused, disabled, analyze, toolbar, sidebar, folder, workspace }: Props & {
+  shareUrl: (url: string) => void
   folder: () => void; workspace?: string
   sidebar: boolean
   toolbar: HTMLDivElement | null
@@ -342,6 +348,8 @@ export function Browser({ web, paused, disabled, analyze, toolbar, sidebar, fold
       {([['back',ui("Atrás"),ArrowLeft],['forward',ui("Adelante"),ArrowRight],['reload',ui("Recargar"),RefreshCw]] as const)
         .map(([op, label, Icon]) => <button key={op} className="icon" title={ui(label)} aria-label={ui(label)}
           disabled={!web.target} onClick={() => { web.setProblem(''); void command(op).catch(fail) }}><Icon/></button>)}
+      <button className="icon" disabled={!web.target || disabled} title="Send URL to Chat" aria-label="Send URL to Chat"
+        onClick={() => { setAddress(false); setMenu(false); shareUrl(web.location) }}><MessageSquare/></button>
       <button className="icon" aria-expanded={menu} aria-label={ui("Más opciones")} title={ui("Más opciones")}
         onClick={() => { setAddress(false); setMenu(!menu) }}><Ellipsis/></button>
       <button className="ai-mode" disabled={!!googleAccess || (!!web.target && (disabled || web.capturing))}

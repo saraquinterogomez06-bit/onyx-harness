@@ -197,7 +197,8 @@ function Roles({ cfg, save, preferred }: { cfg: Config; save: Save; preferred: s
   </form>
 }
 
-export function Preferences({ cfg, save, close, folder, pending, error }: {
+export function Preferences({ manual, cfg, save, close, folder, pending, error }: {
+  manual?: boolean
   cfg: Config; save: Save; close: () => void; folder: () => void; pending: boolean; error: string
 }) {
   const language = useLanguage()
@@ -279,7 +280,7 @@ export function Preferences({ cfg, save, close, folder, pending, error }: {
             </small>}
           </div>
         })}
-        <details className="provider">
+        <details open={manual} className="provider">
           <summary>{language === 'es' ? 'O usar API Key / Endpoint personalizado (OpenRouter, FreeLLMAPI, Ollama...)' : 'Or use an API key / custom endpoint (OpenRouter, FreeLLMAPI, Ollama...)'}</summary>
           <div className="stack mt-3">
         {manualProviders.map(p => <details className="provider" key={p.name}>
@@ -307,7 +308,7 @@ export function Preferences({ cfg, save, close, folder, pending, error }: {
             </button>
           </div>
         </details>)}
-        <details open={!manualProviders.length} className="provider">
+        <details open={manual || !manualProviders.length} className="provider">
           <summary>{ui("Añadir proveedor")}</summary><div className="mt-4"><ProviderForm save={save} focus={showModels}/></div>
         </details>
           </div>
@@ -328,6 +329,9 @@ export function Preferences({ cfg, save, close, folder, pending, error }: {
           }}>{ui("Seleccionar pro.bundle")}</button>
         </>}
       </>}
+      <button className="github-star" type="button" onClick={() => rpc('star_on_github').catch(e => setFailure(String(e)))}>
+        ⭐ Star OnyxHarness on GitHub
+      </button>
       {(failure || error) && <p role="alert" className="problem">{failure || error}</p>}
     </fieldset>
   </Modal>

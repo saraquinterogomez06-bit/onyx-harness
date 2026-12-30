@@ -81,10 +81,28 @@ impl BrowserManager {
             let parent = app.get_window("main").ok_or("Ventana principal cerrada")?;
             let handle = app.clone();
             let opener = id.to_owned();
+            let shortcuts = app.clone();
+            let origin = id.to_owned();
             let builder = WebviewBuilder::new(id, WebviewUrl::External(target))
                 .incognito(!area.personal)
                 .disable_drag_drop_handler()
-                .on_navigation(allowed)
+                // The native child receives its own keystrokes while it has focus.
+                .initialization_script(r#"
+                    window.addEventListener('keydown', event => {
+                        if (event.isTrusted && !event.repeat && (event.ctrlKey || event.metaKey)
+                            && !event.altKey && !event.shiftKey && event.key.toLowerCase() === 'b') {
+                            event.preventDefault();
+                            location.assign('onyx-browser://toggle/');
+                        }
+                    }, true);
+                "#)
+                .on_navigation(move |url| {
+                    if url.as_str() == "onyx-browser://toggle/" {
+                        let _ = shortcuts.emit_to("main", "browser-hide", &origin);
+                        return false;
+                    }
+                    allowed(url)
+                })
                 .on_download(|_, _| false)
                 .on_new_window(move |url, _| {
                     if allowed(&url) {

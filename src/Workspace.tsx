@@ -9,7 +9,7 @@ import {
   Settings2, ShieldCheck, Slash, Sparkles, SquarePen, WandSparkles, Zap,
 } from 'lucide-react'
 import { Mark } from './Landscape'
-import { money, projectName, type Config, type Summary, type Turn } from './bridge'
+import { rpc, money, projectName, type Config, type Summary, type Turn } from './bridge'
 
 export type Run = (value: string) => void
 const actions = [
@@ -20,15 +20,17 @@ const actions = [
 ] as const
 
 export const commands = [
+  ['/undo', 'Deshacer última edición', FileCode2],
+  ['/map', 'Mapa del proyecto', Map],
+  ['/browser', 'Navegador integrado', Globe2],
+  ['/clear', 'Nueva conversación', SquarePen],
+  ['/swarm', 'Comparar soluciones con Pro', Network],
   ['/settings', 'Configuración', Settings2],
   ['/mcp', 'Servidores MCP', Blocks],
   ['/skills', 'Skills', WandSparkles],
-  ['/map', 'Mapa del proyecto', Map],
   ['/verify', 'Verificar proyecto', ShieldCheck],
   ['/preview', 'Navegador integrado', Globe2],
   ['/cost', 'Costes de la sesión', Layers],
-  ['/undo', 'Deshacer última edición', FileCode2],
-  ['/swarm', 'Comparar soluciones con Pro', Network],
 ] as const
 
 export function Sidebar({ moveTab, visible, cfg, turns, chats, current, run, choose, fresh, busy, reveal, costs }: {
@@ -58,7 +60,7 @@ export function Sidebar({ moveTab, visible, cfg, turns, chats, current, run, cho
     </button>
     <button className="new row" onClick={() => fresh()} disabled={busy}><SquarePen size={17}/>{ui("Nueva conversación")}</button>
     <h3>{ui("Herramientas")}</h3>
-    {commands.slice(1, 5).map(([cmd, label, Icon]) =>
+    {commands.filter(([cmd]) => ['/mcp', '/skills', '/map', '/verify'].includes(cmd)).map(([cmd, label, Icon]) =>
       <button key={cmd} className="nav" disabled={busy} onClick={() => run(cmd)}><Icon/>{ui(label)}</button>)}
     <h3>{ui("Conversaciones")}</h3>
     <div className="history-list">
@@ -124,14 +126,15 @@ export function Welcome({ run, summary, busy, loading }: {
         </button>)}
     </section>
     <div className="shortcuts">
-      {commands.slice(0, 4).map(([cmd, , Icon]) => <button key={cmd} disabled={busy} onClick={() => run(cmd)}>
+      {commands.filter(([cmd]) => ['/settings', '/mcp', '/skills', '/map'].includes(cmd)).map(([cmd, , Icon]) => <button key={cmd} disabled={busy} onClick={() => run(cmd)}>
         <Icon size={14}/>{cmd}
       </button>)}
     </div>
   </div>
 }
 
-export function Composer({ run, cfg, busy, setApproval, folder, draft, change, narrow, expand }: {
+export function Composer({ profile, setProfile, report, run, cfg, busy, setApproval, folder, draft, change, narrow, expand }: {
+  profile: string; setProfile: (value: string) => void; report: (error: string) => void
   setApproval: (ask: boolean) => Promise<void>
   run: Run; cfg?: Config; busy: boolean; folder: () => void; draft: string
   change: (v: string) => void; narrow: boolean; expand: () => void
@@ -139,12 +142,38 @@ export function Composer({ run, cfg, busy, setApproval, folder, draft, change, n
   const box = useRef<HTMLTextAreaElement>(null)
   const [menu, setMenu] = useState(false)
   const [position, setPosition] = useState(0)
+  const [caret, setCaret] = useState(0)
+  const [dismissed, dismiss] = useState(false)
+  const [files, setFiles] = useState<string[]>()
+  useEffect(() => { setFiles(undefined); dismiss(false) }, [cfg?.workspace])
+  const mention = draft.slice(0, caret).match(/(?:^|\s)@([^@\n"]*)$/)
+  const query = mention?.[1].replaceAll('\\', '/').toLowerCase()
+  const searching = !busy && !menu && !dismissed && query !== undefined && cfg?.stage === 'workspace'
+  useEffect(() => {
+    if (!searching) { setFiles(undefined); return }
+    let stale = false
+    rpc<string[]>('workspace_files').then(paths => {
+      if (!stale) setFiles(paths.map(path => path.replaceAll('\\','/')))
+    }).catch(error => {
+      if (!stale) { setFiles([]); report(String(error)) }
+    })
+    return () => { stale = true }
+  }, [searching, cfg?.workspace])
+  const matches: string[] | undefined = searching && files ? [] : undefined
+  if (matches && files && query !== undefined) {
+    for (const path of files) {
+      if (path.toLowerCase().includes(query)) matches.push(path)
+      if (matches.length === 60) break
+    }
+  }
   const options = commands.filter(([name]) => name.startsWith(draft.toLowerCase()))
-  const visible = !busy && (menu || (draft.startsWith('/') && options.length > 0 && !options.some(([name]) => name === draft)))
   const list = menu ? commands : options
+  const count = searching ? matches?.length ?? 0 : list.length
+  const selected = position % Math.max(1, count)
+  const visible = !busy && !dismissed && (menu || searching || (draft.startsWith('/') && options.length > 0 && !options.some(([name]) => name === draft)))
   useEffect(() => {
     if (visible) document.querySelector('.commands .current')?.scrollIntoView({ block: 'nearest' })
-  }, [visible, position])
+  }, [visible, selected, matches?.length])
   const send = () => {
     setMenu(false)
     if (!busy && draft.trim()) run(draft.trim())
@@ -155,39 +184,66 @@ export function Composer({ run, cfg, busy, setApproval, folder, draft, change, n
     area.style.height = Math.min(166,area.scrollHeight) + 'px'
   }, [draft])
   useEffect(() => { if (!busy) box.current?.focus() }, [busy])
-  const pick = (name: string) => {
+  const pick = (index: number) => {
     setMenu(false)
-    change(name + (name === '/swarm' ? ' ' : ''))
-    box.current?.focus()
+    dismiss(true)
+    const area = box.current!
+    area.focus()
+    if (searching && matches && mention) {
+      const file = matches[index]
+      const path = /\s/.test(file) ? '@"' + file + '" ' : '@' + file + ' '
+      const start = caret - mention[1].length - 1
+      change(draft.slice(0, start) + path + draft.slice(caret))
+      requestAnimationFrame(() => area.setSelectionRange(start + path.length, start + path.length))
+      return
+    }
+    const name = list[index][0]
+    if (name === '/swarm') change('/swarm ')
+    else if (['/browser','/clear','/undo','/map'].includes(name)) {
+      if (draft.startsWith('/')) change('')
+      run(name)
+    } else change(name)
   }
   return <footer>
-    <div className="composer" onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget)) setMenu(false) }}>
-      {visible && <div className="commands" aria-label={ui("Comandos disponibles")}>
-        {list.map(([name, label, Icon], i) => <button key={name}
-          className={'nav ' + (position === i ? 'current' : '')}
-          onClick={() => pick(name)}><Icon/><b>{name}</b>{ui(label)}</button>)}
+    <div className="composer" onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget)) { setMenu(false); dismiss(true) } }}>
+      {visible && <div id="composer-options" className="commands" aria-label={ui("Comandos disponibles")}>
+        {searching ? matches?.length ? matches.map((path, i) =>
+          <button key={path} className={'nav ' + (selected === i ? 'current' : '')} title={path}
+            onMouseDown={e => e.preventDefault()} onClick={() => pick(i)}>
+            <FileCode2/><span className="truncate">{path}</span>
+          </button>) : <p className="p-2 text-xs text-muted">{ui(files ? 'Sin resultados' : 'Buscando archivos…')}</p>
+        : list.map(([name, label, Icon], i) => <button key={name}
+          className={'nav ' + (selected === i ? 'current' : '')}
+          onMouseDown={e => e.preventDefault()} onClick={() => pick(i)}><Icon/><b>{name}</b>{ui(label)}{name === '/swarm' && !cfg?.pro && <small className="pro-tag">PRO</small>}</button>)}
       </div>}
-      <textarea ref={box} aria-label={ui("Mensaje")} rows={1} placeholder={ui("Pídele a OnyxHarness que explore, corrija o construya algo…")}
-        disabled={busy} value={draft} onChange={e => { change(e.target.value); setPosition(0); setMenu(false) }}
+      <textarea ref={box} aria-autocomplete="list" aria-controls={visible ? 'composer-options' : undefined} aria-label={ui("Mensaje")} rows={1} placeholder={ui("Pídele a OnyxHarness que explore, corrija o construya algo…")}
+        disabled={busy} value={draft} onSelect={e => setCaret(e.currentTarget.selectionStart)}
+        onChange={e => {
+          change(e.target.value)
+          setCaret(e.target.selectionStart)
+          setPosition(0)
+          setMenu(false)
+          dismiss(false)
+        }}
         onKeyDown={e => {
           if (e.nativeEvent.isComposing) return
-          if (visible && ['ArrowDown','ArrowUp','Tab'].includes(e.key)) {
+          if (visible && count && ['ArrowDown','ArrowUp','Tab'].includes(e.key)) {
             e.preventDefault()
-            if (e.key === 'Tab') pick(list[position % list.length][0])
-            else setPosition((position + (e.key === 'ArrowDown' ? 1 : list.length - 1)) % list.length)
+            if (e.key === 'Tab') pick(selected)
+            else setPosition((position + (e.key === 'ArrowDown' ? 1 : count - 1)) % count)
           } else if (e.key === 'Escape') {
-            if (menu) setMenu(false)
-            else if (visible) change('')
+            setMenu(false)
+            dismiss(true)
           } else if (e.key === 'Enter' && !e.shiftKey) {
             e.preventDefault()
-            if (visible) pick(list[position % list.length][0])
-            else send()
+            if (visible && count) pick(selected)
+            else if (!visible || !searching || files) send()
           }
         }}/>
       <div className="row gap-1">
         <button className="icon" title={ui("Abrir carpeta de proyecto")} disabled={busy} onClick={folder}><FolderOpen/></button>
         <button className="icon" title={ui("Comandos")} onClick={() => {
-          setMenu(!menu); setPosition(0); box.current?.focus()
+          dismiss(menu); setMenu(!menu); setPosition(0); box.current?.focus()
         }} disabled={busy}><Slash/></button>
         <div className="divider"/>
         <button className="model row gap-2 min-w-0" disabled={busy} onClick={() => run('/settings')} title={ui("Configurar modelos")}>
@@ -205,6 +261,14 @@ export function Composer({ run, cfg, busy, setApproval, folder, draft, change, n
           </select>
           <ChevronDown size={13} aria-hidden="true"/>
         </label>
+        <label className="approval-selector routing-pill" title={cfg?.roles.join(' · ')}>
+          <select aria-label="Model profile" disabled={busy || !cfg} value={profile} onChange={e => setProfile(e.target.value)}>
+            <option value="auto">Auto Router (Explorer + Architect)</option>
+            <option value="explorer">Explorer Only (Max Savings)</option>
+            <option value="architect">Architect Only</option>
+          </select>
+          <ChevronDown size={13}/>
+        </label>
         <button className="send" disabled={busy || !draft.trim()} onClick={send} title={ui("Enviar (Enter)")} aria-label={ui("Enviar mensaje")}><ArrowUp size={21}/></button>
       </div>
     </div>
@@ -213,7 +277,7 @@ export function Composer({ run, cfg, busy, setApproval, folder, draft, change, n
         <Plus size={14}/>{projectName(cfg?.workspace || '')}
       </button>}
       <span><kbd>Enter</kbd> {ui("Enviar")}</span><span><kbd>Shift + Enter</kbd> {ui("Nueva línea")}</span>
-      <span><kbd>Ctrl + B</kbd> {ui("Barra lateral")}</span>
+      <span><kbd>Ctrl + B</kbd> {ui("Navegador integrado")}</span>
     </div>
   </footer>
 }
