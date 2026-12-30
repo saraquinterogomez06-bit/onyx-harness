@@ -9,6 +9,7 @@ build = "build.rs"
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
+portable-pty = "0.9"
 open = "5"
 onyx-core = { path = "../onyx-core" }
 tauri = { version = "2.13", features = ["unstable"] }

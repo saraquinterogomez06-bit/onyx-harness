@@ -1,5 +1,7 @@
 #[path = "pro_turn.rs"]
 mod pro_turn;
+#[path = "auto_verify.rs"]
+mod auto_verify;
 
 use crate::pro::{guard, memory, runtime::License};
 use super::{
@@ -48,6 +50,7 @@ pub enum HarnessEvent {
     Progress(State),
     Text(String),
     FileChanged(String),
+    WorkspaceChanged(std::path::PathBuf),
     Preview(String),
     LocalOutput(String),
     Checkpoint(String),
@@ -98,6 +101,8 @@ pub struct HarnessEngine<'a> {
     gateway: Gateway,
     pub screenshot: Option<String>,
     pub desktop_preview: bool,
+    pub auto_verify: bool,
+    pub stop_verify: std::sync::Arc<std::sync::atomic::AtomicBool>,
 }
 
 impl<'a> HarnessEngine<'a> {
@@ -127,6 +132,8 @@ impl<'a> HarnessEngine<'a> {
             gateway: Gateway::new()?,
             screenshot: None,
             desktop_preview: false,
+            auto_verify: false,
+            stop_verify: Default::default(),
         })
     }
 
@@ -319,6 +326,7 @@ impl<'a> HarnessEngine<'a> {
         let prior = std::mem::replace(shadow, next);
         if prior.checkpoint().is_some() { self.prior.push(prior); }
         self.root = root;
+        self.emit(HarnessEvent::WorkspaceChanged(self.root.clone()))?;
         self.budget.clear();
         turn.modified.clear();
         turn.reads.clear();
@@ -582,6 +590,7 @@ impl<'a> HarnessEngine<'a> {
             turn.answer.push_str(&answer.text);
         }
         if patches.is_empty() {
+            if self.auto_verify { return Ok(()); }
             return self.verify_writes(turn).await;
         }
         let guards = if self.has_pro() {
@@ -607,6 +616,13 @@ impl<'a> HarnessEngine<'a> {
                 turn.modified.insert(patch.path.clone(), contents);
                 self.emit(HarnessEvent::FileChanged(patch.path.clone()))?;
                 applied.push(patch);
+            }
+            if self.auto_verify {
+                for guard in &guards {
+                    self.authorize_check(&guard.preview()).await?;
+                    guard.check(&self.root).await.context("Regresión detectada")?;
+                }
+                return Ok(());
             }
             self.progress(State::Verifying)?;
             let report = self.review_edits(&turn.modified).await?;
@@ -723,6 +739,7 @@ impl<'a> HarnessEngine<'a> {
         };
         match outcome {
             Ok(()) => {
+                self.auto_verify_turn(&mut turn, &mut shadow).await?;
                 if self.has_pro() && !turn.modified.is_empty() {
                     if let Some(rule) = memory::correction(&turn.goal) {
                         let paths = turn.modified.keys().map(std::path::PathBuf::from).collect::<Vec<_>>();

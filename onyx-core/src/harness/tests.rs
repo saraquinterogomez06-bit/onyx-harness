@@ -433,3 +433,85 @@ async fn workspace_tools_command_denied() -> Result<()> {
     assert!(result.is_err() && !folder.path().join("unexpected.txt").exists());
     Ok(())
 }
+
+#[tokio::test]
+async fn auto_verify_turn_and_undo() -> Result<()> {
+    for case in ["off","initial","fix","limit","cancel","deny"] {
+        let temp = tempfile::tempdir()?;
+        let home = tempfile::tempdir()?;
+        let root = temp.path();
+        fs::create_dir(root.join("src"))?;
+        let file = root.join("src/main.rs");
+        let initial = "fn main() {}\n// marker\n";
+        fs::write(&file,initial)?;
+        fs::write(root.join("Cargo.toml"),"[package]\nname='verify_local'\nversion='0.1.0'\nedition='2021'\n")?;
+        let listener = TcpListener::bind("127.0.0.1:0").await?;
+        let mut cfg = Config::default();
+        cfg.ask_approval = true;
+        cfg.add(ApiProvider{name:"OpenAI".into(),format:"openai".into(),
+            base_url:format!("http://{}",listener.local_addr()?),api_key:"test".into()})?;
+        cfg.select("OpenAI")?;
+        let good = "fn main() { let _ = 1; }";
+        let bad = "fn main() { bad(); }";
+        let mut replies = vec![
+            call("read_file_lines",json!({"path":"src/main.rs","start":1,"end":2})),
+            patch("fn main() {}",if matches!(case,"initial"|"off"){good}else{bad}),
+        ];
+        if case=="fix" { replies.push(patch(bad,good)); }
+        if case=="limit" {
+            replies.push(patch(bad,"fn main() { bad2(); }"));
+            replies.push(patch("fn main() { bad2(); }","fn main() { bad3(); }"));
+        }
+        let count = replies.len();
+        let server = tokio::spawn(serve(listener,replies));
+        let (events,mut rx) = mpsc::unbounded_channel();
+        let mut memory = ContextBudget::default();
+        let mut router = SmartRouter::default();
+        let mut extensions = crate::ext::Extensions::default();
+        let mut harness = HarnessEngine::new(root,home.path(),&cfg,&mut router,&mut memory,events,&mut extensions)?;
+        assert!(!harness.auto_verify);
+        harness.auto_verify = case!="off";
+        let stop = harness.stop_verify.clone();
+        let mut transcript = String::new();
+        let mut checkpoint = None;
+        let mut ready = false;
+        let mut runs = 0;
+        let handle = async {
+            while let Some(event) = rx.recv().await {
+                match event {
+                    HarnessEvent::Dialog(dialog) => {
+                        let choice=if case=="deny" && dialog.detail.contains("cargo check") {
+                            crate::ext::Choice::Cancel
+                        } else {crate::ext::Choice::Accept};
+                        let _ = dialog.send.send(choice);
+                    },
+                    HarnessEvent::Text(t) => {
+                        if t.contains("Auto-Verify") && t.contains("cargo check") && t.contains("/3 · ") {
+                            runs+=1;
+                            if case=="cancel" {stop.store(true,std::sync::atomic::Ordering::Relaxed);}
+                        }
+                        transcript.push_str(&t);
+                    }
+                    HarnessEvent::Checkpoint(id)=>checkpoint=Some(id),
+                    HarnessEvent::Ready(_)=>ready=true,
+                    HarnessEvent::Intervention(detail)=>panic!("{case}: {detail}"),
+                    _=>{}
+                }
+            }
+        };
+        let run = async move { harness.run_turn("local test").await };
+        let (outcome,()) = tokio::join!(run,handle);
+        outcome?;
+        assert!(ready,"{case}: {transcript}");
+        assert_eq!(server.await??.len(),count);
+        let expected = match case { "off"=>0,"fix"=>2,"limit"=>3,_=>1 };
+        assert_eq!(runs,expected,"{case}: {transcript}");
+        if matches!(case,"cancel"|"deny"|"limit") { assert!(transcript.contains("detenido"),"{case}: {transcript}"); }
+        if case=="cancel" {assert!(transcript.contains("cancelado"));}
+        if matches!(case,"fix"|"initial") {assert!(transcript.contains("OK") && fs::read_to_string(&file)?.contains(good));}
+        let id = checkpoint.expect("one checkpoint");
+        assert_eq!(Shadow::open(root,home.path())?.undo_expected(Some(&id))?.len(),1);
+        assert_eq!(fs::read_to_string(file)?,initial);
+    }
+    Ok(())
+}

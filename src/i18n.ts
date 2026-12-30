@@ -28,6 +28,18 @@ export function changeLanguage(next: Language) {
 document.documentElement.lang = language
 
 const english: Record<string, string> = {
+  "Terminal finalizada": "Terminal ended",
+  "Detener": "Stop",
+  "Buscar texto en el proyecto": "Search project text",
+  "Buscando…": "Searching…",
+  "Acota la búsqueda": "Refine the search",
+  "Errores de lectura": "Read errors",
+  "Adjuntar al borrador": "Attach to draft",
+  "Cerrar sesión de terminal": "Close terminal session",
+  "Sesión finalizada": "Session ended",
+  "Detener verificación": "Stop verification",
+  "Pegar": "Paste",
+
   "Exportar chat a Markdown": "Export chat to Markdown",
   "Chat exportado": "Chat exported",
   "archivo modificado": "file modified",

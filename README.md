@@ -1,10 +1,18 @@
 # OnyxHarness
 
-![OnyxHarness v0.1.5 update. Pro is coming soon.](docs/assets/update-0.1.5.gif)
+![OnyxHarness · NEW UPDATE · v0.1.6 · Pro · Coming soon](docs/assets/update-0.1.6.gif)
 
 Explore a repository, review a patch, and check the result in a browser alongside your chat. OnyxHarness runs its coding engine locally in Rust and gives you control over which models read the project and which model writes the changes.
 
-## New in [v0.1.5](https://github.com/saraquinterogomez06-bit/onyx-harness/commit/ed41da433538058d1eeb7336cae3d2f8049430f7)
+## New in v0.1.6
+
+- **Terminal and ✨ Fix in Chat.** Press **Ctrl+J** in chat to open a shell in your project. Run `cmd /c exit 7` in PowerShell. Click **Fix in Chat** to send the command, exit code and recent diagnostic lines to the agent. Your draft stays in the composer. Press **Ctrl+J** again to hide the session or **Ctrl+C** to interrupt a running command.
+- **Project search.** Press **Ctrl+Shift+F**, type `TODO` and select a line to append its path and surrounding code to your draft. Search is literal and case-sensitive. Refine the query if you reach 150 matches. Press **Esc** to return to chat.
+- **Auto-Verify.** Turn it on next to the chat box before asking for an edit. For example, a patch in `src/main.rs` runs `cargo check` in its crate. JavaScript packages with a build script use `npm run build` and Python projects use `pytest`. Review each command and folder when prompted. The agent can try two corrections in the same turn. Use **/undo** to restore the edited files together.
+
+Auto-Verify starts off and remembers your choice. Its checks use your existing execution permissions. The terminal runs commands you enter directly. Review terminal output before sharing it with a provider. Fix in Chat masks common credentials, but custom secrets may still appear.
+
+## Highlights from [v0.1.5](https://github.com/saraquinterogomez06-bit/onyx-harness/commit/ed41da433538058d1eeb7336cae3d2f8049430f7)
 
 - **Start a chat.** Sign in with ChatGPT or Claude, or configure a free API or Ollama.
 - **Find a file or command.** Type `@` to search your workspace or `/` to see commands. Use the arrow keys and Enter to choose.
@@ -107,9 +115,19 @@ Claude requires an approved [linked billing application](https://platform.claude
 
 ## Get started on Windows
 
-Open OnyxHarness, review the agreements, choose a workspace and configure a model provider. Try *“Find the entry point and explain which files handle a new message.”* Then open the project map to check the files the Explorer identified.
+Download the Free x64 installer from [GitHub Releases](https://github.com/saraquinterogomez06-bit/onyx-harness/releases), run it and follow the setup wizard. Open OnyxHarness, review the agreements, choose a workspace and configure a model provider. Try *“Find the entry point and explain which files handle a new message.”* Then open the project map to check the files the Explorer identified.
 
-**Ctrl+B** shows or hides the browser. **Ctrl+Shift+B** toggles the sidebar. **Ctrl+L** focuses the address field in the integrated browser. **Shift+Enter** inserts a new line in chat.
+| Shortcut | Action |
+| --- | --- |
+| Ctrl+J | Show or hide the terminal |
+| Ctrl+C | Interrupt a terminal command when no text is selected |
+| Ctrl+Shift+F | Search project text |
+| Esc | Close search and return to chat |
+| Ctrl+B | Show or hide the browser |
+| Ctrl+Shift+B | Toggle the sidebar |
+| Ctrl+L | Focus the browser address bar |
+| Shift+Enter | Start a new line in chat |
+
 
 ## How Pro activation will work
 

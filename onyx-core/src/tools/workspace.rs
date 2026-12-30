@@ -140,6 +140,10 @@ pub async fn command_with_mode(root: &Path, cmd: &str, cwd: &str, events: &Event
     if ask || !read_only(cmd) || !dir.starts_with(root.canonicalize()?) {
         confirm(events, format!("Ejecutar con tus permisos. Puede modificar o borrar archivos y acceder a la red. Deshacer no cubre los efectos del comando.\nCarpeta: {}\nComando:\n{cmd}", dir.display())).await?;
     }
+    execute(&dir, cmd).await
+}
+
+pub(crate) async fn execute(dir: &Path, cmd: &str) -> Result<String> {
     #[cfg(windows)]
     let mut process = {
         use std::os::windows::process::CommandExt;
@@ -159,6 +163,8 @@ pub async fn command_with_mode(root: &Path, cmd: &str, cwd: &str, events: &Event
         process.env_remove(name);
     }
     let mut child = process.spawn()?;
+    #[cfg(windows)]
+    let _tree = child.id().map(super::process_tree::ProcessTree::attach).transpose()?;
     let stdout = child.stdout.take().context("Falta stdout")?;
     let stderr = child.stderr.take().context("Falta stderr")?;
     let (status, out, err) = timeout(Duration::from_secs(120), async {

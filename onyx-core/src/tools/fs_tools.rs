@@ -13,7 +13,7 @@ pub(crate) fn allowed_name(name: &std::ffi::OsStr) -> bool {
             name.as_str(),
             ".git"
                 | ".forge-harness"
-                | ".OnyxHarness"
+                | ".onyxharness"
                 | ".onyx-marks"
                 | "memory.db"
                 | ".harness"

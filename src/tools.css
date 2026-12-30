@@ -1,0 +1,34 @@
+.project-tools,.shell-head { display:flex; align-items:center; flex-wrap:wrap; gap:4px; color:#bdbdbd; font-size:12px }
+.project-tools { width:min(810px,94%); margin:3px auto; justify-content:flex-end }
+.project-tools button,.shell-head button,.fix-chat { display:inline-flex; gap:6px; align-items:center; padding:5px 7px; border-radius:8px }
+.project-tools button:hover,.project-tools button[aria-pressed=true],.shell-head button:hover,.hit:hover { background:#303030; color:#ececec }
+.project-tools i { width:22px; background:#494949; height:12px; border-radius:10px; padding:2px }
+.project-tools i:before { content:"";display:block;width:8px;height:8px;background:#ececec;border-radius:100% }
+.project-tools [aria-checked=true] i {background:#84e4bd}
+.project-tools [aria-checked=true] i:before {margin-left:auto;background:#171717}
+.finder { position:absolute; inset:6px 6px auto; max-height:calc(100% - 12px); overflow:auto; z-index:12; border:1px solid #404040; border-radius:14px; padding:12px; background:#212121; color:#ececec; font-size:13px; box-shadow:0 12px 40px #0007 }
+.finder .row { position:sticky; top:-12px; background:#212121; padding:5px; z-index:1 }
+.finder input { min-width:0; flex:1; padding:7px; border-radius:8px; background:#171717 }
+.finder h4 { overflow-wrap:anywhere; margin:9px 0 4px; font-weight:700 }
+.finder p { color:#bdbdbd; margin-top:5px }
+.hit { display:grid; grid-template-columns:4ch 1fr auto; width:100%; align-items:center; text-align:left; color:#d5d5d5; border-radius:6px; gap:7px; font:12px 'JetBrains Mono Variable',monospace; padding:6px }
+.hit span,.shell-head span { overflow-wrap:anywhere; white-space:pre-wrap; min-width:0 }
+.hit mark {color:#b4f4d8;background:#284339}
+.pty { position:relative; height:clamp(115px,29vh,380px); flex:none; padding:0 9px 7px; background:#171717; border-top:1px solid #353535; display:flex; flex-direction:column; min-width:0 }
+.pty[hidden] {display:none}
+.shell-head {height:29px;flex:none}
+.shell-head span {flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pty-screen {flex:1; min-height:0;overflow:hidden}
+.pty .xterm {height:100%}
+.pty .xterm textarea {padding:0;border:none}
+.fix-chat {position:absolute;bottom:12px;right:22px;z-index:6;background:#302941;color:#e3d6ff;border:1px solid #655387;font-size:12px}
+.chat-pane {position:relative;container-type:inline-size}
+@container (max-width:520px) {
+  .composer > .row {flex-wrap:wrap}
+  .composer .model {max-width:86px}
+  .project-tools {justify-content:center}
+  .pty {height:22vh}
+}
+
+.hints { flex-wrap:wrap; row-gap:4px; }
+.work-split .hints {display:none}

@@ -97,7 +97,7 @@ impl Dialogs {
     }
 
     async fn relay(&self, app: &AppHandle, task_id: u64, dialog: Dialog) {
-        let Dialog { title, detail, rows, mode, send } = dialog;
+        let Dialog { title, detail, rows, mode, mut send } = dialog;
         let dialog_id = next_id();
         let prompt = (mode == Mode::AgentPrompt).then(|| crate::prompt::Data {
             dialog_id, question: title.clone(), options: rows.clone(), context: detail.clone(),
@@ -116,8 +116,11 @@ impl Dialogs {
             Event::Dialog { dialog_id, mode, title, detail, rows }
         };
         let answer = if emit(app, task_id, event) {
-            tokio::time::timeout(Duration::from_secs(600), receive).await
-                .ok().and_then(Result::ok).unwrap_or(Choice::Cancel)
+            tokio::select! {
+                _ = send.closed() => Choice::Cancel,
+                reply = tokio::time::timeout(Duration::from_secs(600), receive) =>
+                    reply.ok().and_then(Result::ok).unwrap_or(Choice::Cancel),
+            }
         } else {
             Choice::Cancel
         };
@@ -150,6 +153,11 @@ pub async fn forward(
                     Event::Intervention { detail }
                 }
             },
+            HarnessEvent::WorkspaceChanged(root) => {
+                use tauri::Manager;
+                app.state::<crate::Desktop>().tools.change_project(&root);
+                continue;
+            }
             HarnessEvent::Text(text) => Event::Text { text },
             HarnessEvent::FileChanged(path) => Event::FileChanged { path },
             HarnessEvent::Checkpoint(id) => Event::Checkpoint { id },

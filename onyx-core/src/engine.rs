@@ -80,6 +80,8 @@ pub struct Settings {
 }
 
 pub struct Engine {
+    pub auto_verify: bool,
+    pub stop_verify: std::sync::Arc<std::sync::atomic::AtomicBool>,
     root: PathBuf,
     extensions: crate::ext::Extensions,
     memory: ContextBudget,
@@ -99,6 +101,8 @@ impl Engine {
         let cfg = Config::load(&dir)?;
         let legal = Legal::load(&dir)?;
         let mut engine = Self {
+            auto_verify: false,
+            stop_verify: Default::default(),
             root: std::env::current_dir()?,
             extensions: Default::default(),
             router: Default::default(),
@@ -127,7 +131,7 @@ impl Engine {
         }
     }
 
-    fn stage(&self) -> Stage {
+    pub fn stage(&self) -> Stage {
         if !self.legal.accepted(false) {
             Stage::License
         } else if self.pending.is_some() {
@@ -318,6 +322,8 @@ impl Engine {
         )?;
         harness.screenshot = screenshot;
         harness.desktop_preview = desktop_preview;
+        harness.auto_verify = self.auto_verify;
+        harness.stop_verify = self.stop_verify.clone();
         harness.pro = self.pro.as_ref();
         let result = harness.run_turn(input).await;
         let active = harness.workspace().to_owned();

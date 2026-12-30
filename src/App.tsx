@@ -1,3 +1,4 @@
+import { ProjectTools } from './ProjectTools'
 import { ui, useLanguage } from './i18n'
 import { blank, historyFor, persist, type Chat } from './history'
 import { Browser, Inspector, PageTabs, Separator, WorkTabs } from './Browser'
@@ -62,6 +63,7 @@ export default function App() {
   const saved = useRef<Turn[]>([])
   const chatProject = useRef<string>()
   const [busy, setBusy] = useState(false)
+  const [verifying, setVerifying] = useState(false)
   const [pending, setPending] = useState(false)
   const [profile, setProfile] = useState('auto')
   const [manual, setManual] = useState(false)
@@ -176,6 +178,7 @@ export default function App() {
       return
     }
     if (event.type === 'text') accumulated.current = (accumulated.current + event.text).slice(-20000)
+    if (event.type === 'text' && event.text.startsWith('\n\n**Auto-Verify**')) setVerifying(true)
     if (event.type === 'checkpoint') task.checkpoint = event.id
     update(id, turn => advance(turn, event))
     if (event.type === 'dialog') setDialog(event)
@@ -185,6 +188,7 @@ export default function App() {
       setConfig(prev => prev && { ...prev, savings: event.savings })
     }
     if (event.type === 'finished') {
+      setVerifying(false)
       setDialog(undefined)
       setPrompt(undefined)
       void complete(id, event.success, event.workspace)
@@ -542,6 +546,11 @@ export default function App() {
             <button onClick={() => setError('')} aria-label={ui("Cerrar aviso")}><X size={15}/></button>
           </div>}
           {latest && <ChangedFiles turn={latest} busy={blocked} undo={() => run('/undo ' + latest.checkpoint)}/>}
+          {desktop && cfg?.stage === 'workspace' && <ProjectTools verifying={verifying} workspace={cfg.workspace} busy={blocked}
+            paused={pauseBrowser} report={setError}
+            reveal={()=>{ if(split && web.collapsed) web.collapse(false); web.select('chat') }}
+            send={text=>void run(text)}
+            attach={block=>setDraft(old=>old+(old ? '\n\n' : '')+block+'\n')}/>}
           <Composer profile={profile} setProfile={switchProfile} report={setError} run={run} cfg={cfg} busy={blocked} setApproval={ask => save('set_approval_mode', { ask })} draft={draft} change={setDraft}
             folder={choose} narrow={!sidebar && !split} expand={() => foldSidebar(undefined)}/>
           </div>

@@ -272,11 +272,14 @@ export function Composer({ profile, setProfile, report, run, cfg, busy, setAppro
         <button className="send" disabled={busy || !draft.trim()} onClick={send} title={ui("Enviar (Enter)")} aria-label={ui("Enviar mensaje")}><ArrowUp size={21}/></button>
       </div>
     </div>
-    <div className="hints">
+    <div className="hints" title="Ctrl+J · Terminal   Ctrl+Shift+F · Search   Ctrl+B · Browser   Ctrl+Shift+B · Sidebar">
       {narrow && <button className="row gap-1 mr-auto truncate" disabled={busy} onClick={expand}>
         <Plus size={14}/>{projectName(cfg?.workspace || '')}
       </button>}
       <span><kbd>Enter</kbd> {ui("Enviar")}</span><span><kbd>Shift + Enter</kbd> {ui("Nueva línea")}</span>
+      <span><kbd>Ctrl + J</kbd> Terminal</span>
+      <span><kbd>Ctrl + Shift + F</kbd> {ui("Buscar texto en el proyecto")}</span>
+      <span><kbd>Ctrl + Shift + B</kbd> {ui("Barra lateral")}</span>
       <span><kbd>Ctrl + B</kbd> {ui("Navegador integrado")}</span>
     </div>
   </footer>

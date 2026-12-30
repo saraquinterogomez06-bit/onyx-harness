@@ -1,6 +1,8 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod browser;
+mod terminal;
+mod project_tools;
 mod browser_sessions;
 mod events;
 mod prompt;
@@ -22,6 +24,7 @@ type Response<T> = Result<T, String>;
 struct Desktop {
     engine: Arc<Mutex<Engine>>,
     dialogs: Dialogs,
+    tools: project_tools::Tools,
 }
 
 impl Desktop {
@@ -42,6 +45,10 @@ impl Desktop {
         let (task_id, mut engine, (send, receive)) = onyx_core::dispatch::admit(
             &input, || self.acquire(), mpsc::unbounded_channel,
         )?;
+        engine.auto_verify = self.tools.verify.load(std::sync::atomic::Ordering::Relaxed);
+        engine.stop_verify = self.tools.stop.clone();
+        engine.stop_verify.store(false, std::sync::atomic::Ordering::Relaxed);
+        let tools = self.tools.clone();
         let dialogs = self.dialogs.clone();
         tauri::async_runtime::spawn(async move {
             // Git operations and the non-Send turn future stay on the same worker.
@@ -55,6 +62,7 @@ impl Desktop {
             let outcome = match worker.await {
                 Ok((guard, result)) => {
                     workspace = Some(guard.workspace().to_owned());
+                    tools.change_project(guard.workspace());
                     events::usage(&app, task_id, &guard);
                     drop(guard);
                     result.map(|_| success).map_err(|e| format!("{e:#}"))
@@ -176,6 +184,7 @@ fn new_session(state: State<'_, Desktop>, workspace: PathBuf, history: Vec<(Stri
 fn set_workspace(state: State<'_, Desktop>, path: PathBuf) -> Response<Settings> {
     let mut engine = state.acquire()?;
     engine.set_workspace(&path).map_err(|e| e.to_string())?;
+    state.tools.change_project(engine.workspace());
     Ok(engine.settings())
 }
 
@@ -358,7 +367,10 @@ fn main() {
     if std::env::args_os().any(|arg| arg == "--startup-bench") {
         let _ = MAIN_ENTRY.set(launch);
     }
-    let mut engine = config::directory().and_then(Engine::load)
+    // The local startup probe must not read or update the user's profile.
+    let probe_dir = MAIN_ENTRY.get().map(|_| tempfile::tempdir().expect("startup folder"));
+    let profile = probe_dir.as_ref().map_or_else(config::directory, |dir| Ok(dir.path().to_owned()));
+    let mut engine = profile.and_then(Engine::load)
         .expect("No se pudo abrir el perfil de OnyxHarness");
     if trial_mode() {
         let demo = std::env::current_exe().ok().and_then(|exe| {
@@ -370,10 +382,14 @@ fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_notification::init())
-        .manage(Desktop { engine: Arc::new(Mutex::new(engine)), dialogs: Dialogs::default() })
+        .manage(Desktop { engine: Arc::new(Mutex::new(engine)), dialogs: Dialogs::default(), tools: Default::default() })
         .manage(browser::Server::default())
         .manage(browser::BrowserManager::default())
         .on_window_event(|window, event| {
+            if window.label() == "main" && matches!(event, tauri::WindowEvent::Destroyed) {
+                use tauri::Manager;
+                window.state::<Desktop>().tools.close();
+            }
             if window.label() == "main" && matches!(event,
                 tauri::WindowEvent::Moved(_) | tauri::WindowEvent::Resized(_) |
                 tauri::WindowEvent::ScaleFactorChanged { .. }) {
@@ -429,6 +445,8 @@ fn desktop_commands() -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool + Send 
             browser_sessions::load_chat_browser_state, browser_sessions::save_chat_browser_state,
             startup_ready, browser::preview, browser::capture_preview, browser::local_online,
             send_view, demo_server, personal_trial, project_map, trial_mode,
+            project_tools::find_text, project_tools::cancel_search, project_tools::auto_verify, project_tools::cancel_verify,
+            terminal::open_terminal, terminal::terminal_input, terminal::resize_terminal, terminal::close_terminal,
             workspace_files, set_routing_profile, export_chat, star_on_github,
             project_summary, get_changes, new_session, get_config, start_oauth_login, disconnect_oauth, get_auth_status, set_workspace, get_agreements, accept_eula, add_provider,
             set_api_key, remove_api_key, select_provider, set_models, list_models, set_approval_mode,
