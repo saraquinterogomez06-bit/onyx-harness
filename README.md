@@ -1,8 +1,18 @@
 # OnyxHarness
 
+![OnyxHarness v0.1.5 update. Pro is coming soon.](docs/assets/update-0.1.5.gif)
+
 Explore a repository, review a patch, and check the result in a browser alongside your chat. OnyxHarness runs its coding engine locally in Rust and gives you control over which models read the project and which model writes the changes.
 
-**Rust message dispatch** · **Two model roles** · **Native browser tabs** · **Pro licenses in the issuer’s desktop edition**
+## New in [v0.1.5](https://github.com/saraquinterogomez06-bit/onyx-harness/commit/ed41da433538058d1eeb7336cae3d2f8049430f7)
+
+- **Start a chat.** Sign in with ChatGPT or Claude, or configure a free API or Ollama.
+- **Find a file or command.** Type `@` to search your workspace or `/` to see commands. Use the arrow keys and Enter to choose.
+- **Choose a model.** Switch between Auto Router, Explorer Only and Architect Only beside the send button. Check token usage and estimated savings below each reply when your provider reports them.
+- **Review changes.** Expand the file count above the chat box to see what changed. Use `/undo` to restore the last edit.
+- **Share your work.** Press **Ctrl+B** to open the browser and choose **Send URL to Chat** to add the current page to your draft. Copy individual code blocks or export the conversation as Markdown.
+
+**OnyxHarness Pro · Coming soon.** Swarm will let you compare solutions in parallel. [Preview the plans](#free-and-upcoming-pro-plans).
 
 ## From a question to a verified patch
 
@@ -12,7 +22,7 @@ Explore a repository, review a patch, and check the result in a browser alongsid
 
 The two roles can substantially reduce the number of tokens sent to the more expensive model. Savings depend on repository size, model pricing, cache hits and the task. The session view shows token usage when a provider reports it.
 
-## Choose a plan
+## Free and upcoming Pro plans
 
 | Free | Pro Monthly | Pro Lifetime |
 | :--- | :--- | :--- |
@@ -21,7 +31,7 @@ The two roles can substantially reduce the number of tokens sent to the more exp
 | BYOK, MCP servers, Skills and integrated browser | Parallel solution comparison with Pro strategies | The same Pro features with no subscription renewal |
 | No activation file | Renew with a signed license valid for 32 days from issue | One signed license with no expiry |
 
-**Open-core distribution.** This repository contains the Free application and its Rust engine. The issuer distributes encrypted Pro licenses separately. The current EULA restricts redistribution.
+**Free is available now.** This repository contains the Free application and its Rust engine. Pro is coming soon as a separate desktop distribution. The current EULA restricts redistribution.
 
 Model providers bill separately. The price of a Pro license covers OnyxHarness features. A monthly license expires at the UTC timestamp printed in the license details. Import your renewed file in **Settings → OnyxHarness Pro**. Your workspace remains accessible after expiry.
 
@@ -99,11 +109,11 @@ Claude requires an approved [linked billing application](https://platform.claude
 
 Open OnyxHarness, review the agreements, choose a workspace and configure a model provider. Try *“Find the entry point and explain which files handle a new message.”* Then open the project map to check the files the Explorer identified.
 
-**Ctrl+B** toggles the sidebar. **Ctrl+L** focuses the address field in the integrated browser. **Shift+Enter** inserts a new line in chat.
+**Ctrl+B** shows or hides the browser. **Ctrl+Shift+B** toggles the sidebar. **Ctrl+L** focuses the address field in the integrated browser. **Shift+Enter** inserts a new line in chat.
 
-## How Pro activation works
+## How Pro activation will work
 
-Use the issuer’s desktop distribution for encrypted Pro licenses. Public builds run Free and lack the decryption material for v2 licenses.
+When Pro launches, use the issuer’s desktop distribution to activate an encrypted license. Public builds run Free and lack the decryption material for v2 licenses.
 
 Select the **pro.bundle** file issued for your purchase and complete the Pro agreement. The desktop runtime checks the issuer's Ed25519 signature, authenticates the encrypted payload and validates the plan against UTC. Monthly access lasts 32 days from issue. Lifetime access has no expiry. Older, valid v1 licenses use their original public key and remain readable.
 
