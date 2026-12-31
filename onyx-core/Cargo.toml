@@ -1,11 +1,12 @@
 [package]
 name = "onyx-core"
-version = "0.1.6"
+version = "0.1.8"
 edition.workspace = true
 publish = false
 
 [dependencies]
 regex = "1"
+open = "5"
 base64 = "0.22"
 jsonwebtoken = "9"
 uuid = { version = "1", features = ["v4"] }
@@ -36,4 +37,4 @@ rusqlite = { version = "0.32", features = ["bundled"] }
 chacha20poly1305 = "0.10"
 
 [target.'cfg(windows)'.dependencies]
-windows-sys = { version = "0.61", features = ["Win32_Security", "Win32_System_JobObjects", "Win32_System_Threading"] }
+windows-sys = { version = "0.61", features = ["Win32_Security_Cryptography","Win32_System_Memory","Win32_Security", "Win32_System_JobObjects", "Win32_System_Threading"] }

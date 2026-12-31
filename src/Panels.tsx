@@ -1,3 +1,4 @@
+import { Plans } from './Directory'
 import { ui, useLanguage, changeLanguage } from './i18n'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { open } from '@tauri-apps/plugin-dialog'
@@ -33,8 +34,16 @@ export function SecurityDialog({ data, answer }: { data: Question; answer: (choi
     try { await answer(choice) } catch (e) { setError(String(e)); setWaiting(false) }
   }
   const cancel = () => send({ action: 'cancel' })
-  return <Modal title={data.title} close={cancel}>
-    <pre className="detail">{data.detail}</pre>
+  const es=useLanguage()==='es'
+  const path=data.title==='MCP:folder'||data.title==='MCP:file'
+  const title=path?(data.title==='MCP:folder'?(es?'Carpeta permitida':'Allowed folder'):(es?'Archivo local':'Local file')):data.title==='MCP:manual'?(es?'Configuración manual':'Manual configuration'):data.title
+  return <Modal title={title} close={cancel}>
+    {path?<button className="secondary" onClick={async()=>{
+      try{
+        const selected=await open({directory:data.title==='MCP:folder',multiple:false})
+        if(selected)await send({action:'value',value:selected})
+      }catch(e){setError(String(e))}
+    }}><FolderOpen size={16}/> {es?'Seleccionar ruta':'Choose path'}</button>:<pre className="detail">{data.detail}</pre>}
     {error && <p className="problem">{ui(error)}</p>}
     <fieldset disabled={waiting}>
       {data.mode === 'list' ? <>
@@ -49,7 +58,7 @@ export function SecurityDialog({ data, answer }: { data: Question; answer: (choi
         const value = String(new FormData(e.currentTarget).get('reply') || '')
         void send(data.mode === 'confirm' ? { action: 'accept' } : { action: 'value', value })
       }}>
-        {data.mode !== 'confirm' && <input aria-label={data.title} autoFocus autoComplete="off" name="reply"
+        {data.mode !== 'confirm' && <input aria-label={title} autoFocus autoComplete="off" name="reply"
           type={data.mode === 'credential' ? 'password' : 'text'} required/>}
         <div className="actions"><button type="button" onClick={cancel}>{ui("Cancelar")}</button>
           <button className="primary">{data.mode === 'confirm' ? ui("Confirmar") : ui("Continuar")}</button></div>
@@ -315,8 +324,7 @@ export function Preferences({ manual, cfg, save, close, folder, pending, error }
         </details>
         {stage === 'workspace' && <>
           <div ref={modelsAnchor} className="stack"><h3>{ui("Selecciona tus modelos")}</h3><Roles preferred={preferred} key={JSON.stringify([cfg.roles, cfg.providers, catalogVersion])} cfg={cfg} save={save}/></div>
-          <h3>OnyxHarness Pro</h3>
-          <small>{language === 'en' ? 'Monthly · €12.99/mo · Lifetime · €29.99 once' : 'Mensual · 12,99 €/mes · Vitalicio · 29,99 € una vez'}</small>
+          <Plans pro={cfg.pro}/>
           {!cfg.pro && <button className="secondary" onClick={() => save('personal_trial')}>
             {ui("Usar mi licencia Pro local")}
           </button>}

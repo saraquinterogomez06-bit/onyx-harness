@@ -295,6 +295,13 @@ fn swarm(app: AppHandle, state: State<'_, Desktop>, goal: String) -> Response<u6
 }
 
 #[tauri::command]
+fn mcp_credential_page(id:String)->Response<()>{
+    let e=onyx_core::ext::directory::entry(&id).map_err(|e|e.to_string())?;
+    if !e.credentials.starts_with("https://"){return Err("URL inválida".into())}
+    open::that(&e.credentials).map_err(|e|e.to_string())
+}
+
+#[tauri::command]
 fn mcp(app: AppHandle, state: State<'_, Desktop>, source: Option<String>) -> Response<u64> {
     state.submit(app, format!("/mcp {}", source.unwrap_or_default()))
 }
@@ -451,6 +458,6 @@ fn desktop_commands() -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool + Send 
             project_summary, get_changes, new_session, get_config, start_oauth_login, disconnect_oauth, get_auth_status, set_workspace, get_agreements, accept_eula, add_provider,
             set_api_key, remove_api_key, select_provider, set_models, list_models, set_approval_mode,
             select_pro_bundle, accept_pro_nda, cancel_pro_nda,
-            send_message, undo, swarm, mcp, skills, respond_dialog,
+            send_message, undo, swarm, mcp_credential_page, mcp, skills, respond_dialog,
     ]
 }

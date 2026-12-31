@@ -239,7 +239,7 @@ impl<'a> HarnessEngine<'a> {
                 let result = if c.name.starts_with("mcp_")
                     || matches!(
                         c.name.as_str(),
-                        "load_skill" | "install_mcp_from_url" | "create_or_import_skill"
+                        "suggest_mcp" | "load_skill" | "install_mcp_from_url" | "create_or_import_skill"
                     ) {
                     self.extensions
                         .invoke(self.home, self.budget, &self.events, c)
@@ -331,6 +331,7 @@ impl<'a> HarnessEngine<'a> {
         turn.modified.clear();
         turn.reads.clear();
         *self.extensions = Default::default();
+        self.extensions.pro_until = self.pro.filter(|license|license.active()).map(|license|license.expires_at().and_then(|s|s.parse().ok()).unwrap_or(chrono::DateTime::<chrono::Utc>::MAX_UTC));
         self.extensions.ask_approval = self.cfg.ask_approval;
         self.extensions.prepare(self.home, &self.root, &turn.goal, &self.events).await?;
         self.emit(HarnessEvent::Text(format!("\nProyecto activo: {}\n", self.root.display())))?;
@@ -689,6 +690,7 @@ impl<'a> HarnessEngine<'a> {
                 HarnessEvent::Intervention(detail)
             });
         }
+        self.extensions.pro_until = self.pro.filter(|license|license.active()).map(|license|license.expires_at().and_then(|s|s.parse().ok()).unwrap_or(chrono::DateTime::<chrono::Utc>::MAX_UTC));
         self.extensions.ask_approval = self.cfg.ask_approval;
         self.extensions
             .prepare(self.home, &self.root, user_goal, &self.events)
@@ -697,8 +699,9 @@ impl<'a> HarnessEngine<'a> {
             self.extensions
                 .manage(self.home, self.budget, &self.events, user_goal == "/mcp")
                 .await?;
-            return self.emit(HarnessEvent::Text("Panel cerrado".into()));
+            return if user_goal=="/mcp"{Ok(())}else{self.emit(HarnessEvent::Text("Panel cerrado".into()))};
         }
+        self.extensions.offered.clear();
         let intent = user_goal
             .strip_prefix("/mcp ")
             .map(|s| ("install_mcp_from_url", s))
@@ -724,6 +727,11 @@ impl<'a> HarnessEngine<'a> {
                 .invoke(self.home, self.budget, &self.events, &call)
                 .await?;
             return self.emit(HarnessEvent::Text(result));
+        }
+        if !swarm && !user_goal.starts_with('/') {
+            if let Err(err)=self.extensions.suggest(self.home,&self.events,user_goal).await{
+                self.emit(HarnessEvent::Text(format!("MCP · {err}\n")))?;
+            }
         }
         self.progress(State::CreatingCheckpoint)?;
         let mut shadow = Shadow::begin(&self.root, self.home)?;

@@ -207,3 +207,23 @@
   .shortcuts { margin-top:12px; }
   aside h3 { margin-top:16px; }
 }
+
+/* Zen surfaces shared by native panels, split panes and the chat. */
+:root{--surface:#171717;--card:#212121;--foreground:#ECECEC;--edge:1px solid rgba(255,255,255,0.08)}
+body,.shell,.app-content,.chat-pane,.viewport,.browser,.terminal,.search-pane{background:var(--surface);color:var(--foreground)}
+aside{background:var(--surface);padding:16px 12px;border-right:var(--edge)}
+aside .nav,aside .project,aside .new{min-height:36px;border-radius:10px;font-size:13px;gap:10px}
+aside .nav:hover,aside .new,.history-list .current,.composer,.provider,dialog,dialog input,dialog select,.quick,.role-selector,.finder input,.project-tools select{background:var(--card);border:var(--edge);color:var(--foreground)}
+dialog{padding:24px;border-radius:18px}
+dialog input,dialog select,.composer select,.finder input,.browser input,.project-tools button{border-radius:9px;min-width:0}
+dialog input,dialog select,.finder input{min-height:38px}
+.composer{border-radius:18px}
+.thread{overflow-wrap:anywhere;line-height:1.72}
+.thread pre{max-width:100%;overflow:auto}
+.thread>div{scroll-margin-block:22px}
+.viewport{scrollbar-gutter:stable;overscroll-behavior:contain}
+button,summary,select,input,textarea,.nav,dialog,.browser-tab{transition:background-color .16s,border-color .16s,opacity .16s,color .16s,box-shadow .16s}
+button:active:not(:disabled){filter:brightness(.91)}
+:focus-visible{outline:2px solid #accaff;outline-offset:2px}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{transition:none!important;animation:none!important;scroll-behavior:auto!important}}
+@media(max-height:690px){aside{overflow:auto;padding:8px}aside h3{margin-top:12px}aside .nav,aside .new,aside .project{padding:6px 9px;min-height:32px}}

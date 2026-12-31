@@ -500,3 +500,47 @@ pub async fn bearer(p: &ApiProvider) -> Result<String> {
     }
     Ok(store.sessions[&p.name].access_token.clone())
 }
+
+/// Remote MCP servers with OAuth discovery, dynamic native clients and S256.
+pub(crate) async fn mcp_login(resource:&str, open:impl FnOnce(&str)->Result<()>) -> Result<String>{
+    let http=Client::builder().redirect(reqwest::redirect::Policy::none()).timeout(Duration::from_secs(15)).build()?;
+    let endpoint=Url::parse(resource)?;
+    ensure!(endpoint.scheme()=="https","OAuth requiere HTTPS");
+    let origin=endpoint.origin().ascii_serialization();
+    let mut issuer=origin.clone();
+    for suffix in [endpoint.path().trim_end_matches('/'),""]{
+        let r=http.get(format!("{origin}/.well-known/oauth-protected-resource{suffix}")).send().await?;
+        if r.status().is_success(){
+            let v:Value=r.json().await?;
+            issuer=v["authorization_servers"][0].as_str().context("Falta el emisor OAuth")?.trim_end_matches('/').into();
+            break;
+        }
+    }
+    let base=Url::parse(&issuer)?;
+    ensure!(base.scheme()=="https" && base.query().is_none() && base.fragment().is_none(),"Emisor OAuth inválido");
+    let meta:Value=http.get(format!("{}/.well-known/oauth-authorization-server{}",base.origin().ascii_serialization(),base.path().trim_end_matches('/'))).send().await?.error_for_status()?.json().await?;
+    ensure!(meta["issuer"].as_str().is_some_and(|s|s.trim_end_matches('/')==issuer),"Emisor OAuth inválido");
+    let route=|key:&str|->Result<Url>{
+        let u=Url::parse(meta[key].as_str().context("Este proveedor necesita registro de cliente OAuth. Usa un token compatible.")?)?;
+        ensure!(u.scheme()=="https" && u.username().is_empty() && u.password().is_none(),"Ruta OAuth inválida");
+        Ok(u)
+    };
+    let token=route("token_endpoint")?;
+    let mut auth=route("authorization_endpoint")?;
+    let listener=TcpListener::bind("127.0.0.1:0").await?;
+    let redirect=format!("http://{}/callback",listener.local_addr()?);
+    let registration:Value=http.post(route("registration_endpoint")?).json(&serde_json::json!({
+        "client_name":"OnyxHarness","redirect_uris":[redirect],"grant_types":["authorization_code"],
+        "token_endpoint_auth_method":"none","response_types":["code"],"application_type":"native"
+    })).send().await?.error_for_status()?.json().await?;
+    let id=registration["client_id"].as_str().context("Falta client_id")?;
+    let verifier=random();
+    let state=random();
+    let challenge=B64.encode(Sha256::digest(verifier.as_bytes()));
+    auth.query_pairs_mut().extend_pairs([("response_type","code"),("client_id",id),("redirect_uri",&redirect),("code_challenge",&challenge),("code_challenge_method","S256"),("state",&state),("resource",resource)]);
+    open(auth.as_str())?;
+    let (code,_)=timeout(Duration::from_secs(180),callback(listener,&state,false)).await.context("OAuth caducado")??;
+    let v:Value=http.post(token).form(&[("grant_type","authorization_code"),("code",&code),("code_verifier",&verifier),("redirect_uri",&redirect),("client_id",id),("resource",resource)]).send().await?.error_for_status()?.json().await?;
+    ensure!(v["expires_in"].as_i64().is_none_or(|n|n>0),"OAuth caducado");
+    Ok(v["access_token"].as_str().filter(|s|!s.is_empty()).context("Falta el token OAuth")?.into())
+}

@@ -57,15 +57,23 @@ struct File {
 
 pub fn load(home: &Path) -> Result<Servers> {
     match std::fs::read(home.join("mcp.json")) {
-        Ok(bytes) => Ok(serde_json::from_slice::<File>(&bytes)
-            .context("Revisa mcp.json")?
-            .servers),
+        Ok(bytes) => {
+            let mut file=serde_json::from_slice::<File>(&bytes).context("Revisa mcp.json")?;
+            for cfg in file.servers.values_mut(){
+                for value in cfg.env.values_mut(){*value=super::vault::reveal(value)?;}
+            }
+            Ok(file.servers)
+        }
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Servers::new()),
         Err(e) => Err(e.into()),
     }
 }
 
 pub fn persist(home: &Path, servers: &Servers) -> Result<()> {
+    let mut servers=servers.clone();
+    for cfg in servers.values_mut(){
+        for value in cfg.env.values_mut(){*value=super::vault::seal(value)?;}
+    }
     save(
         home,
         "mcp.json",
@@ -87,8 +95,11 @@ impl Reader {
     fn new(response: Response) -> Self {
         let (send, events) = mpsc::channel(16);
         let task = tokio::spawn(async move {
-            let mut stream = response.bytes_stream().eventsource();
-            while let Some(Ok(event)) = stream.next().await {
+            let bytes=response.bytes_stream();
+            // The final SSE frame can arrive in the same packet as a peer close.
+            let mut stream = bytes.eventsource();
+            while let Some(event) = stream.next().await {
+                let Ok(event)=event else {break};
                 if send.send((event.event, event.data)).await.is_err() {
                     break;
                 }
@@ -108,6 +119,7 @@ struct Remote {
     legacy: Option<Reader>,
     token: String,
     version: String,
+    grafana:Option<String>,
 }
 
 impl Remote {
@@ -116,6 +128,7 @@ impl Remote {
             .http
             .request(method, self.url.clone())
             .header("Accept", "application/json, text/event-stream");
+        if let Some(v)=&self.grafana{req=req.header("X-Grafana-URL",v)}
         if !self.token.is_empty() {
             req = req.bearer_auth(&self.token)
         }
@@ -200,15 +213,20 @@ fn launch(cfg: &Server) -> Result<Command> {
         let cli = std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default())
             .map(|dir| dir.join("node_modules/npm/bin/npx-cli.js"))
             .find(|path| path.is_file())
-            .context("No se encontró npx-cli.js junto a Node.js")?;
+            .context("Instala Node.js LTS con winget install OpenJS.NodeJS.LTS y reinicia OnyxHarness")?;
         let mut cmd = Command::new("node");
         cmd.arg(cli);
         return Ok(cmd);
+    }
+    if cfg.command=="uvx" || cfg.command=="docker"{
+        let found=std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default()).any(|p|p.join(&cfg.command).is_file()||p.join(format!("{}.exe",cfg.command)).is_file());
+        ensure!(found,"Instala {} y reinicia OnyxHarness",if cfg.command=="uvx"{"uv · winget install astral-sh.uv"}else{"Docker Desktop"});
     }
     Ok(Command::new(&cfg.command))
 }
 
 pub struct Connection {
+    sensitive:Vec<String>,
     transport: Transport,
     sequence: u64,
     pub tools: Vec<Tool>,
@@ -264,9 +282,11 @@ impl Connection {
                 session: None,
                 legacy: None,
                 version: String::new(),
+                grafana:cfg.env.get("X-Grafana-URL").map(|v|secret(v)),
             }))
         };
         let mut conn = Self {
+            sensitive:cfg.env.values().map(|s|secret(s)).filter(|s|s.len()>=5).collect(),
             transport,
             sequence: 0,
             tools: vec![],
@@ -323,7 +343,9 @@ impl Connection {
             "Respuesta JSON-RPC sin correlación"
         );
         if let Some(err) = reply.get("error") {
-            bail!("MCP {method}: {}", err["message"])
+            let mut message=err["message"].to_string();
+            for key in &self.sensitive{message=message.replace(key,"[redacted]")}
+            bail!("MCP {method}: {message}")
         }
         reply
             .get("result")
@@ -387,7 +409,11 @@ impl Connection {
         let reply = self
             .rpc("tools/call", json!({"name":raw,"arguments":args}))
             .await?;
-        Ok(reply.to_string())
+        let mut text=reply.to_string();
+        for key in &self.sensitive {
+            text=text.replace(key,"[redacted]");
+        }
+        Ok(text)
     }
 
     pub async fn disconnect(&mut self) {

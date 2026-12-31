@@ -1,10 +1,45 @@
 # OnyxHarness
 
-![OnyxHarness · NEW UPDATE · v0.1.6 · Pro · Coming soon](docs/assets/update-0.1.6.gif)
+![OnyxHarness · NEW UPDATE · v0.1.8 · Pro · Coming soon](docs/assets/update-0.1.8.gif)
 
 Explore a repository, review a patch, and check the result in a browser alongside your chat. OnyxHarness runs its coding engine locally in Rust and gives you control over which models read the project and which model writes the changes.
 
-## New in v0.1.6
+## New in v0.1.8
+
+[Download the Windows x64 installer](https://github.com/saraquinterogomez06-bit/onyx-harness/releases/download/v0.1.8/OnyxHarness_0.1.8_x64-setup.exe) · [Release notes](docs/release-0.1.8.md) · [Catalog and verification](docs/mcp-directory.md)
+
+**Search 317 MCP servers in the desktop app.** Open **MCP servers** from the sidebar or type **/mcp**. Search for `PostgreSQL`, `GitHub` or `design`, then narrow the results by category. Select a server's icon to inspect its provider, source, transport and requirements.
+
+![Explore the MCP directory with search, category filters and the active server count](docs/assets/v018-directory.png)
+
+**Connect from the directory or the conversation.** Ask *“Review pull request #42 on GitHub and check the new sign-in flow.”* When GitHub is missing, choose **Connect** to authorize the integration, or **Ignore** to keep working with the available tools. Both choices keep the original request in the same turn. The engine looks up relevant entries locally.
+
+![OnyxHarness suggests GitHub during a pull request review, with Connect and Ignore actions](docs/assets/v018-chat.png)
+
+**Keep your setup.** Select **+** and review the requested access and any package command. For Filesystem, choose the one folder you want to share. For GitHub, create a scoped personal access token in your system browser and paste it into the protected field. Reopen **Connected** to check, pause or reconfigure a server. Choosing a replacement at the Free limit keeps the current connections when the new handshake fails.
+
+**Connect a custom server.** Select **Add manually** and enter a local command such as `npx -y @modelcontextprotocol/server-memory` or a bare HTTPS MCP URL. Use the credential prompt for secrets. Local commands run with your Windows account's permissions. Install the runtime listed on the card first. Model and integration providers may require separate accounts or charge for use.
+
+## Free vs. Pro
+
+**Free is available today. Pro · Coming soon.** Existing license holders can continue using eligible features in their licensed build. The Windows installer is the public Free build.
+
+| Feature | Free | Pro |
+| --- | --- | --- |
+| Directory, filters, manual setup, OAuth and agent suggestions | All 317 entries and unlimited suggestions | Included |
+| Active MCP servers | 3 at a time, keep additional configurations | No plan limit, subject to machine resources |
+| Chat, model profiles, BYOK, Ollama, terminal, browser and project search | Included | Included |
+| Patch review, /undo, code copy, Markdown export and per-turn usage | Included | Included |
+| Auto-Verify | Automatic command detection and up to two repair rounds | Standard included. Planned project-specific lint, test and build steps will keep approvals and the two-round cap |
+| Swarm | Pro only | Parallel comparison in licensed builds |
+| MCP profiles per project | — | Planned. Switch sets when opening a project and duplicate a profile without secrets |
+| Advanced statistics | — | Planned. Usage and savings trends by model, project and period |
+
+![Free and Pro comparison with prices and planned features](docs/assets/v018-plans.png)
+
+Model API usage is billed separately. Your workspace, saved MCP configurations and Free features stay available after a monthly license expires. Switch off a server to make room for a different one. See [license terms and existing prices](#license-options).
+
+## v0.1.6 · Terminal, search and verification
 
 - **Terminal and ✨ Fix in Chat.** Press **Ctrl+J** in chat to open a shell in your project. Run `cmd /c exit 7` in PowerShell. Click **Fix in Chat** to send the command, exit code and recent diagnostic lines to the agent. Your draft stays in the composer. Press **Ctrl+J** again to hide the session or **Ctrl+C** to interrupt a running command.
 - **Project search.** Press **Ctrl+Shift+F**, type `TODO` and select a line to append its path and surrounding code to your draft. Search is literal and case-sensitive. Refine the query if you reach 150 matches. Press **Esc** to return to chat.
@@ -20,7 +55,7 @@ Auto-Verify starts off and remembers your choice. Its checks use your existing e
 - **Review changes.** Expand the file count above the chat box to see what changed. Use `/undo` to restore the last edit.
 - **Share your work.** Press **Ctrl+B** to open the browser and choose **Send URL to Chat** to add the current page to your draft. Copy individual code blocks or export the conversation as Markdown.
 
-**OnyxHarness Pro · Coming soon.** Swarm will let you compare solutions in parallel. [Preview the plans](#free-and-upcoming-pro-plans).
+**Pro · Coming soon.** [Compare plans](#free-vs-pro).
 
 ## From a question to a verified patch
 
@@ -30,7 +65,7 @@ Auto-Verify starts off and remembers your choice. Its checks use your existing e
 
 The two roles can substantially reduce the number of tokens sent to the more expensive model. Savings depend on repository size, model pricing, cache hits and the task. The session view shows token usage when a provider reports it.
 
-## Free and upcoming Pro plans
+## License options
 
 | Free | Pro Monthly | Pro Lifetime |
 | :--- | :--- | :--- |
@@ -39,7 +74,7 @@ The two roles can substantially reduce the number of tokens sent to the more exp
 | BYOK, MCP servers, Skills and integrated browser | Parallel solution comparison with Pro strategies | The same Pro features with no subscription renewal |
 | No activation file | Renew with a signed license valid for 32 days from issue | One signed license with no expiry |
 
-**Free is available now.** This repository contains the Free application and its Rust engine. Pro is coming soon as a separate desktop distribution. The current EULA restricts redistribution.
+**Free is available now.** This repository contains the Free application and its Rust engine. Pro is coming soon as a separate desktop distribution. See the EULA for redistribution terms.
 
 Model providers bill separately. The price of a Pro license covers OnyxHarness features. A monthly license expires at the UTC timestamp printed in the license details. Import your renewed file in **Settings → OnyxHarness Pro**. Your workspace remains accessible after expiry.
 

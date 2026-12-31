@@ -69,6 +69,7 @@ impl Pending {
         match (self.mode, choice) {
             (_, Choice::Cancel) | (Mode::Confirm, Choice::Accept) | (Mode::List, Choice::Add) => true,
             (Mode::List, Choice::Remove(i) | Choice::Toggle(i)) => *i < self.rows,
+            (Mode::List, Choice::Value(v)) => !v.is_empty() && v.len() <= 2048,
             (Mode::Input | Mode::Credential, Choice::Value(v)) => !v.trim().is_empty(),
             (Mode::AgentPrompt, Choice::Value(v)) => !v.trim().is_empty() && v.len() <= 6000,
             _ => false,
@@ -131,6 +132,7 @@ impl Dialogs {
             crate::prompt::dismiss(app, dialog_id);
             emit(app, task_id, Event::PromptClosed { dialog_id });
         }
+        if mode!=Mode::AgentPrompt {emit(app,task_id,Event::PromptClosed{dialog_id});}
         let _ = send.send(answer);
     }
 }

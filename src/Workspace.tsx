@@ -51,7 +51,7 @@ export function Sidebar({ moveTab, visible, cfg, turns, chats, current, run, cho
   }, [])
   return <aside hidden={!visible} aria-label={ui("Barra lateral")}>
     <button className="brand row" onClick={reveal}><Mark size={21}/>OnyxHarness
-      <small>{cfg?.pro ? 'PRO' : 'FREE'}</small>
+      <small>v0.1.8</small>
     </button>
     <button className="project row" onClick={choose} disabled={busy} title={cfg?.workspace || ui("Elegir carpeta")}>
       <FolderOpen className="text-onyx" size={19}/>
@@ -98,6 +98,7 @@ export function Sidebar({ moveTab, visible, cfg, turns, chats, current, run, cho
       <button className="nav" disabled={busy} onClick={costs}><Layers/>{ui("Ahorro")}
         <span className="ml-auto">{cfg?.savings ? money(cfg.savings[0]) : '—'}</span>
       </button>
+      <button className="nav" disabled={busy} onClick={() => run('/plans')}><Layers/>{cfg?.pro?'OnyxHarness Pro':'Pro · Coming soon'}</button>
       <button className="nav" disabled={busy} onClick={() => run('/settings')}><Settings2/>{ui("Configuración")}</button>
     </div>
   </aside>

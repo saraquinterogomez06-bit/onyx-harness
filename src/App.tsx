@@ -1,3 +1,4 @@
+import { Directory, McpPrompt, Plans, Suggestion } from './Directory'
 import { ProjectTools } from './ProjectTools'
 import { ui, useLanguage } from './i18n'
 import { blank, historyFor, persist, type Chat } from './history'
@@ -13,11 +14,11 @@ import {
 } from './bridge'
 import { ChangedFiles, ExportChat, needsProvider, QuickStart } from './ChatTools'
 import { Composer, Sidebar, Welcome } from './Workspace'
-import { QuickSetup, Preferences, ProjectPicker, SecurityDialog } from './Panels'
+import { Modal, QuickSetup, Preferences, ProjectPicker, SecurityDialog } from './Panels'
 import { ResponseCard } from './Conversation'
 
-type Panel = 'settings' | 'folder' | 'skill_setup' | 'mcp_setup'
-type Active = { previous?: Chat; id?: number; events: HarnessEvent[]; checkpoint?: string; restoring?: string }
+type Panel = 'plans' | 'settings' | 'folder' | 'skill_setup' | 'mcp_setup'
+type Active = { directory?: boolean; previous?: Chat; id?: number; events: HarnessEvent[]; checkpoint?: string; restoring?: string }
 
 export default function App() {
   useLanguage()
@@ -69,6 +70,7 @@ export default function App() {
   const [manual, setManual] = useState(false)
   const [panel, setPanel] = useState<Panel>()
   const [dialog, setDialog] = useState<Question>()
+  const [connecting,setConnecting]=useState(false)
   const [prompt, setPrompt] = useState<AgentPrompt>()
   const pauseBrowser = !!panel || !!dialog || !!prompt
   const [error, setError] = useState('')
@@ -181,13 +183,24 @@ export default function App() {
     if (event.type === 'text' && event.text.startsWith('\n\n**Auto-Verify**')) setVerifying(true)
     if (event.type === 'checkpoint') task.checkpoint = event.id
     update(id, turn => advance(turn, event))
-    if (event.type === 'dialog') setDialog(event)
+    if (event.type === 'dialog') {
+      setConnecting(false)
+      setDialog(event)
+      if(event.title==='MCP:suggest' && following.current){
+        if(split)web.openWorkspace()
+        requestAnimationFrame(()=>document.querySelector('.suggestion')?.scrollIntoView({block:'nearest'}))
+      }
+    }
     if (event.type === 'ask_user_prompt' && !event.floating) setPrompt(event)
+    if(event.type==='prompt_closed')setDialog(d=>d?.dialog_id===event.dialog_id?undefined:d)
+    if(task.directory && event.type==='text')return
     if (event.type === 'prompt_closed') setPrompt(p => p?.dialog_id === event.dialog_id ? undefined : p)
     if (event.type === 'usage') {
       setConfig(prev => prev && { ...prev, savings: event.savings })
     }
     if (event.type === 'finished') {
+      setConnecting(false)
+      if(task.directory && !event.success)setError(ui('Revisa la conexión MCP'))
       setVerifying(false)
       setDialog(undefined)
       setPrompt(undefined)
@@ -419,6 +432,7 @@ export default function App() {
       setError(ui("El perfil aún no está disponible. Vuelve a abrir la aplicación."))
       return
     }
+    if (!jpeg && value === '/plans') { setPanel('plans'); return }
     if (!jpeg && value === '/clear') {
       if (cfg.stage === 'workspace') await fresh()
       else setDraft('')
@@ -435,17 +449,18 @@ export default function App() {
       if (draft.trim() === value) setDraft('')
       return
     }
-    if (!jpeg && (value === '/settings' || cfg.stage !== 'workspace' || (onboarding && turns.length === 0))) {
+    if (!jpeg && (value === '/settings' || cfg.stage !== 'workspace' || (onboarding && turns.length === 0 && !['/mcp','mcp_setup'].includes(value)))) {
       if (!value.startsWith('/') && !value.endsWith('_setup') && cfg.stage !== 'workspace') setDraft(value)
       if (value === '/settings' && draft.trim() === value) setDraft('')
       setPanel('settings')
       return
     }
-    if (!jpeg && (value === 'skill_setup' || value === 'mcp_setup')) {
+    if (!jpeg && value === 'mcp_setup') value = '/mcp'
+    if (!jpeg && value === 'skill_setup') {
       setPanel(value)
       return
     }
-    if (!jpeg && value === '/swarm') { setDraft('/swarm '); return }
+    if (!jpeg && value === '/swarm') { if(!cfg.pro)setPanel('plans');else setDraft('/swarm '); return }
     if (split && web.collapsed && !jpeg && value !== '/map' && !value.startsWith('/undo')) web.openWorkspace()
     if (!jpeg && value === '/map' && split) {
       web.collapse(false)
@@ -455,12 +470,12 @@ export default function App() {
     }
     if (web.tab !== 'chat' && (jpeg || !value.startsWith('/undo'))) web.select('chat')
     accumulated.current = ''
-    const task: Active = { events: [], previous: chat && turns.length ? { ...chat, turns } : undefined }
+    const task: Active = { directory: value==='/mcp', events: [], previous: chat && turns.length ? { ...chat, turns } : undefined }
     const restore = !jpeg && (value === '/undo' || value.startsWith('/undo '))
     const checkpoint = restore ? value.slice(6).trim() : ''
     if (restore) task.restoring = checkpoint || '*'
     active.current = task
-    following.current = true
+    if(!task.directory)following.current = true
     setBusy(true)
     const prompt = jpeg ? 'view' : value.split(' ')[0]
     const source = value.slice(prompt.length).trim()
@@ -484,7 +499,7 @@ export default function App() {
       }
       task.id = id
       if (!jpeg && (draft.trim() === value || value.startsWith('/undo ') && draft.trim() === '/undo')) setDraft('')
-      setTurns(prev => [...prev, { id, prompt: jpeg ? ui("Vista del navegador ·") + value : label, steps: [], text: '', baseline: cfg.savings?.[0] }])
+      if(!task.directory)setTurns(prev => [...prev, { id, prompt: jpeg ? ui("Vista del navegador ·") + value : label, steps: [], text: '', baseline: cfg.savings?.[0] }])
       for (const event of task.events) {
         receive(event)
       }
@@ -498,8 +513,12 @@ export default function App() {
 
   async function answer(choice: Choice) {
     const dialogId = dialog?.dialog_id
+    if(dialog && (dialog.title.startsWith('MCP:') || dialog.mode==='credential' || active.current?.directory)){
+      setConnecting(choice.action!=='cancel')
+    }
     try { await rpc('respond_dialog', { dialogId, choice }) }
     catch (e) {
+      setConnecting(false)
       if (!String(e).includes('caducado')) throw e
       setError(String(e))
     }
@@ -537,6 +556,7 @@ export default function App() {
                 {turns.map(turn => <div key={turn.id} id={'task-' + turn.id}>
                   <ResponseCard turn={turn} canUndo={!blocked && latest?.id === turn.id}
                     undo={() => run('/undo ' + turn.checkpoint)}/>
+                  {dialog?.title==='MCP:suggest' && turn.id===active.current?.id && <Suggestion data={dialog} key={dialog.dialog_id} answer={answer}/>}
                 </div>)}
               </div>}
           </div>
@@ -563,8 +583,9 @@ export default function App() {
         </>}
       </div>
     </div>
-    {(panel === 'skill_setup' || panel === 'mcp_setup') &&
-      <QuickSetup skill={panel === 'skill_setup'} close={dismiss} run={run}/>}
+    {panel === 'skill_setup' &&
+      <QuickSetup skill close={dismiss} run={run}/>}
+    {panel === 'plans' && <Modal title="OnyxHarness · 0.1.8" close={dismiss}><Plans pro={!!cfg?.pro}/></Modal>}
     {panel === 'settings' && cfg && <Preferences manual={manual} cfg={cfg} save={save} close={dismiss}
       folder={choose} pending={pending} error={error}/>}
     {panel === 'folder' && <ProjectPicker select={path => save('set_workspace', { path })} close={dismiss} error={error}/>}
@@ -573,6 +594,11 @@ export default function App() {
         dialogId: prompt.dialog_id, choice: value === null ? { action:'cancel' } : { action:'value', value },
       })}/>
     </div>}
-    {dialog && <SecurityDialog data={dialog} key={dialog.dialog_id} answer={answer}/>}
+    {connecting && !dialog && <div role="status" className="connecting-mcp">MCP · {document.documentElement.lang==='es'?'Conectando…':'Connecting…'}</div>}
+    {dialog && dialog.title !== 'MCP:suggest' && (['MCP:free','MCP:pro'].includes(dialog.title)
+      ? <Directory data={dialog} key={dialog.dialog_id} answer={answer}/>
+      : dialog.mode==='credential'||['MCP:replace','MCP:oauth','MCP:waiting'].includes(dialog.title)
+        ? <McpPrompt data={dialog} key={dialog.dialog_id} answer={answer}/>
+        : <SecurityDialog data={dialog} key={dialog.dialog_id} answer={answer}/>)}
   </div>
 }
