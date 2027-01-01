@@ -58,6 +58,7 @@ export type Phase = { files?: string[]; name: string; attempt?: number }
 export type HarnessEvent = { task_id: number } & (
   | { type: 'progress'; state: Phase }
   | { type: 'text'; text: string }
+  | { type: 'pool_draft'; delta: string | null }
   | Question
   | ({ type: 'ask_user_prompt'; floating: boolean } & AgentPrompt)
   | { type: 'prompt_closed'; dialog_id: number }

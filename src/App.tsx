@@ -62,6 +62,8 @@ export default function App() {
   const [summary, setSummary] = useState<Summary>()
   const [loading, setLoading] = useState(false)
   const [turns, setTurns] = useState<Turn[]>([])
+  // A failed attempt can be discarded without rewriting saved turns or replaying output.
+  const [poolDraft, setPoolDraft] = useState<{id:number; text:string}>()
   const [chats, setChats] = useState<Chat[]>([])
   const [storageError, setStorageError] = useState('')
   const saved = useRef<Turn[]>([])
@@ -177,6 +179,14 @@ export default function App() {
     }
     const id = task.id
     if (event.task_id !== id) return
+    if (event.type === 'pool_draft') {
+      const delta = event.delta
+      setPoolDraft(old => delta === null ? undefined : {
+        id, text: (old?.id === id ? old.text : '') + delta
+      })
+      return
+    }
+    if (event.type === 'text' || event.type === 'finished') setPoolDraft(undefined)
     if (event.type === 'local_output') { setOutput(prev => (prev + event.text).slice(-60000)); web.probe(event.text); return }
     if (event.type === 'local_server') {
       web.remember(event.url, true, true)
@@ -311,7 +321,7 @@ export default function App() {
     if (web.tab !== 'chat') return
     const el = viewport.current
     if (el && following.current) el.scrollTop = el.scrollHeight
-  }, [turns])
+  }, [turns, poolDraft])
 
   const blocked = busy || pending || (desktop && !cfg)
 
@@ -558,7 +568,7 @@ export default function App() {
             turns.length === 0 ? <Welcome summary={summary} loading={loading} busy={blocked} run={run}/> :
               <div className="thread">
                 {turns.map(turn => <div key={turn.id} id={'task-' + turn.id}>
-                  <ResponseCard turn={turn} canUndo={!blocked && latest?.id === turn.id}
+                  <ResponseCard turn={poolDraft?.id===turn.id ? {...turn,text:turn.text+poolDraft.text} : turn} canUndo={!blocked && latest?.id === turn.id}
                     undo={() => run('/undo ' + turn.checkpoint)}/>
                   {dialog?.title==='Skills:suggest' && turn.id===active.current?.id && <SkillSuggestion data={dialog} key={dialog.dialog_id} answer={answer}/>}
                   {dialog?.title==='MCP:suggest' && turn.id===active.current?.id && <Suggestion data={dialog} key={dialog.dialog_id} answer={answer}/>}
@@ -592,7 +602,7 @@ export default function App() {
     </div>
     {panel === 'skill_setup' &&
       <QuickSetup skill close={dismiss} run={run}/>}
-    {panel === 'plans' && <Modal title="OnyxHarness · 0.2.0" close={dismiss}><Plans pro={!!cfg?.pro}/></Modal>}
+    {panel === 'plans' && <Modal title="OnyxHarness · 0.2.1" close={dismiss}><Plans pro={!!cfg?.pro}/></Modal>}
     {panel === 'settings' && cfg && <Preferences manual={manual} cfg={cfg} save={save} close={dismiss}
       folder={choose} pending={pending} error={error}/>}
     {panel === 'folder' && <ProjectPicker select={path => save('set_workspace', { path })} close={dismiss} error={error}/>}

@@ -19,6 +19,7 @@ use onyx_core::dispatch::next_id;
 enum Event {
     Progress { state: State },
     Text { text: String },
+    PoolDraft { delta: Option<String> },
     Dialog {
         dialog_id: u64,
         mode: Mode,
@@ -161,6 +162,7 @@ pub async fn forward(
                 continue;
             }
             HarnessEvent::Text(text) => Event::Text { text },
+            HarnessEvent::PoolDraft(delta) => Event::PoolDraft { delta },
             HarnessEvent::FileChanged(path) => Event::FileChanged { path },
             HarnessEvent::Checkpoint(id) => Event::Checkpoint { id },
             HarnessEvent::Ready(savings_percent) => Event::Ready { savings_percent },

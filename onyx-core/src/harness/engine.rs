@@ -49,6 +49,7 @@ pub enum HarnessEvent {
     Dialog(crate::ext::Dialog),
     Progress(State),
     Text(String),
+    PoolDraft(Option<String>),
     FileChanged(String),
     WorkspaceChanged(std::path::PathBuf),
     Preview(String),
@@ -188,10 +189,12 @@ impl<'a> HarnessEngine<'a> {
         }
         let (provider,model,answer) = visual_gateway.as_ref().unwrap_or(&self.gateway)
             .routed(self.cfg, provider, req, |s| {
-                std::future::ready(if visible {
-                    self.emit(HarnessEvent::Text(s))
-                } else {
-                    Ok(())
+                use crate::provider_pool::RoutedText;
+                if !visible { return Ok(()); }
+                self.emit(match s {
+                    RoutedText::Text(text) => HarnessEvent::Text(text),
+                    RoutedText::Draft(delta) => HarnessEvent::PoolDraft(Some(delta)),
+                    RoutedText::Discard => HarnessEvent::PoolDraft(None),
                 })
             })
             .await?;
@@ -467,6 +470,10 @@ impl<'a> HarnessEngine<'a> {
             let mut results = Vec::new();
             let mut reset_history = false;
             for c in &answer.calls {
+                if let Some(result) = crate::provider_pool::prior_result(&history, &answer, c) {
+                    results.push(result.to_owned());
+                    continue;
+                }
                 let output = match c.name.as_str() {
                     "set_working_dir" | "write_file" => {
                         let path = c.arguments["path"].as_str().context("Indica path")?;

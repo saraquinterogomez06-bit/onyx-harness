@@ -8,7 +8,6 @@ use anyhow::{ensure, Context, Result};
 use serde::{Deserialize, Serialize};
 use std::{
     collections::{HashMap, HashSet},
-    future::Future,
     sync::{Mutex, RwLock},
     time::{Duration, Instant},
 };
@@ -40,6 +39,9 @@ pub enum Strategy {
 pub struct ProviderPool {
     pub name: String,
     pub strategy: Strategy,
+    // Existing 0.2.0 profiles keep their original delivery mode.
+    #[serde(default)]
+    pub live_stream: bool,
     pub members: Vec<Member>,
 }
 #[derive(Clone, Serialize, Deserialize)]
@@ -55,6 +57,7 @@ impl Default for Pools {
             pools: vec![ProviderPool {
                 name: FREE.into(),
                 strategy: Strategy::Cascade,
+                live_stream: true,
                 members: vec![],
             }],
         }
@@ -343,6 +346,69 @@ fn classify(e: &anyhow::Error) -> MemberHealth {
         reason: reason.into(),
     }
 }
+/// Only Text belongs in the conversation. Drafts never contain tools or enter history.
+#[derive(Debug, PartialEq)]
+pub enum RoutedText {
+    Text(String),
+    Draft(String),
+    Discard,
+}
+
+#[derive(Default)]
+struct Draft {
+    visible: String,
+    matched: usize,
+}
+
+impl Draft {
+    // Each attempt starts from byte zero. Keep a matching prefix even when
+    // providers split it into different SSE frames. Replace divergent drafts.
+    fn delta(
+        &mut self,
+        chunk: String,
+        emit: &mut impl FnMut(RoutedText) -> Result<()>,
+    ) -> Result<()> {
+        let remaining = &self.visible[self.matched..];
+        if remaining.starts_with(&chunk) {
+            self.matched += chunk.len();
+            return Ok(());
+        }
+        let update = if let Some(extra) = chunk.strip_prefix(remaining) {
+            let add = extra.to_owned();
+            self.visible.push_str(&add);
+            RoutedText::Draft(add)
+        } else {
+            self.visible.truncate(self.matched);
+            self.visible.push_str(&chunk);
+            emit(RoutedText::Discard)?;
+            RoutedText::Draft(self.visible.clone())
+        };
+        self.matched = self.visible.len();
+        emit(update)
+    }
+}
+
+/// A replacement model may regenerate the call with a new provider-specific ID.
+/// Reuse its result only across the immediately preceding member boundary.
+/// A fresh user turn has its own request history.
+pub(crate) fn prior_result<'a>(
+    history: &'a [Exchange],
+    answer: &Answer,
+    call: &Call,
+) -> Option<&'a str> {
+    let previous = history.last()?;
+    if answer.pool_member.as_ref()? == previous.answer.pool_member.as_ref()? {
+        return None;
+    }
+    previous
+        .answer
+        .calls
+        .iter()
+        .zip(&previous.results)
+        .find(|(old, _)| old.name == call.name && old.arguments == call.arguments)
+        .map(|(_, result)| result.as_str())
+}
+
 impl ProviderPool {
     fn candidates<'a>(&'a self, rt: &Runtime, tools: bool, tokens: usize) -> Vec<&'a Member> {
         let health = rt.snapshot(false).health;
@@ -365,16 +431,17 @@ impl ProviderPool {
         }
         order
     }
-    pub async fn stream<'a, F: Future<Output = Result<()>>>(
+    pub async fn stream<'a>(
         &self,
         cfg: &Config,
         gateway: &Gateway,
         req: Request<'a>,
-        mut emit: impl FnMut(String) -> F,
+        mut emit: impl FnMut(RoutedText) -> Result<()>,
     ) -> Result<(ApiProvider, String, Answer)> {
         cfg.catalog.validate(cfg.pool_pro)?;
         let rt = &cfg.pool_runtime;
         let mut errors = vec![];
+        let mut draft = Draft::default();
         for m in self.candidates(
             rt,
             !req.tools.is_empty() || req.history.iter().any(|e| !e.answer.calls.is_empty()),
@@ -399,12 +466,25 @@ impl ProviderPool {
                 model: &m.model_id,
                 ..req
             };
-            // Commit only a complete attempt. A broken SSE must never leak duplicate text or tool calls.
-            match gateway
-                .stream(&client, r, |_| std::future::ready(Ok(())))
-                .await
-            {
-                Ok(answer) => {
+            draft.matched = 0;
+            let mut closed = false;
+            let attempt = gateway
+                .stream(&client, r, |chunk| {
+                    let sent = if self.live_stream {
+                        draft.delta(chunk, &mut emit)
+                    } else {
+                        Ok(())
+                    };
+                    closed = sent.is_err();
+                    std::future::ready(sent)
+                })
+                .await;
+            // A disconnected consumer is not a provider failure. Never retry
+            // an operation whose result the harness can no longer receive.
+            match attempt {
+                Err(error) if closed => return Err(error),
+                Ok(mut answer) => {
+                    answer.pool_member = Some(m.id.clone());
                     rt.update(
                         &self.name,
                         m,
@@ -413,7 +493,9 @@ impl ProviderPool {
                         Some(start.elapsed().as_millis()),
                     );
                     if !answer.text.is_empty() {
-                        emit(answer.text.clone()).await?
+                        emit(RoutedText::Text(answer.text.clone()))?
+                    } else if !draft.visible.is_empty() {
+                        emit(RoutedText::Discard)?
                     }
                     return Ok((client, m.model_id.clone(), answer));
                 }
@@ -429,6 +511,9 @@ impl ProviderPool {
                     );
                 }
             }
+        }
+        if !draft.visible.is_empty() {
+            emit(RoutedText::Discard)?;
         }
         anyhow::bail!(
             "{} · Sin miembros disponibles para estas herramientas y contexto. {}",
@@ -504,6 +589,7 @@ mod tests {
         catalog.pools.push(ProviderPool {
             name: "Backup".into(),
             strategy: Strategy::Cascade,
+            live_stream: true,
             members: (0..120).map(member).collect(),
         });
         assert!(catalog.validate(false).is_err());
@@ -665,7 +751,7 @@ mod tests {
             };
             let (_, model, answer) = tokio::time::timeout(
                 Duration::from_secs(5),
-                pool.stream(&cfg, &gateway, request, |_| std::future::ready(Ok(()))),
+                pool.stream(&cfg, &gateway, request, |_| Ok(())),
             )
             .await??;
             assert_eq!(model, "model-1");
@@ -676,6 +762,221 @@ mod tests {
         assert!(
             matches!(snapshot.health["0"],MemberHealth::Cooldown{until_epoch_ms,..} if (before+75000..=now()+75000).contains(&until_epoch_ms))
         );
+        Ok(())
+    }
+
+    #[test]
+    fn old_pool_profiles_keep_complete_replies_and_allow_switching() -> Result<()> {
+        let mut cfg: Config = toml::from_str(
+            r#"
+        [[catalog.pools]]
+        name = "Free Pool"
+        strategy = "Cascade"
+        members = []
+        "#,
+        )?;
+        assert!(!cfg.catalog.pools[0].live_stream);
+        assert!(Pools::default().pools[0].live_stream);
+        cfg.catalog.pools[0].live_stream = true;
+        cfg.catalog.pools[0].strategy = Strategy::RoundRobin;
+        cfg.catalog.pools[0].members.push(member(0));
+        cfg.catalog.validate(false)?;
+        let saved = toml::to_string(&cfg)?;
+        let restored: Config = toml::from_str(&saved)?;
+        let pool = &restored.catalog.pools[0];
+        assert!(pool.live_stream && pool.strategy == Strategy::RoundRobin);
+        assert_eq!(pool.members[0].id, "0");
+        Ok(())
+    }
+
+    #[test]
+    fn matching_draft_uses_bytes_and_handles_different_chunk_boundaries() -> Result<()> {
+        let mut draft = Draft::default();
+        let mut events = vec![];
+        let mut emit = |event| {
+            events.push(event);
+            Ok(())
+        };
+        draft.delta("Sí ⚡".into(), &mut emit)?;
+        draft.matched = 0;
+        draft.delta("Sí".into(), &mut emit)?;
+        draft.delta(" ⚡ listo".into(), &mut emit)?;
+        assert_eq!(
+            events,
+            [
+                RoutedText::Draft("Sí ⚡".into()),
+                RoutedText::Draft(" listo".into())
+            ]
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn replacement_reuses_completed_tool_output_even_with_a_new_id() {
+        let call = Call {
+            id: "old".into(),
+            name: "write_file".into(),
+            arguments: serde_json::json!({"path":"log","content":"1"}),
+        };
+        let previous = Exchange {
+            answer: Answer {
+                pool_member: Some("A".into()),
+                calls: vec![call.clone()],
+                ..Default::default()
+            },
+            results: vec!["saved".into()],
+        };
+        let mut next = Answer {
+            pool_member: Some("B".into()),
+            ..Default::default()
+        };
+        let mut repeated = Call {
+            id: "new".into(),
+            ..call
+        };
+        let history = [previous];
+        assert_eq!(prior_result(&history, &next, &repeated), Some("saved"));
+        repeated.arguments["content"] = serde_json::json!("2");
+        assert_eq!(prior_result(&history, &next, &repeated), None);
+        next.pool_member = Some("A".into());
+        repeated.arguments["content"] = serde_json::json!("1");
+        assert_eq!(prior_result(&history, &next, &repeated), None);
+    }
+
+    async fn fail_mid_reply(live: bool, second_fails: bool) -> Result<Vec<RoutedText>> {
+        use tokio::{
+            io::{AsyncReadExt, AsyncWriteExt},
+            net::TcpListener,
+        };
+        let listener = TcpListener::bind("127.0.0.1:0").await?;
+        let mut cfg = Config::default();
+        cfg.providers.push(ApiProvider {
+            name: "Ollama".into(),
+            base_url: format!("http://{}", listener.local_addr()?),
+            api_key: String::new(),
+            format: "ollama".into(),
+        });
+        let pool = &mut cfg.catalog.pools[0];
+        pool.live_stream = live;
+        pool.members = (0..2).map(member).collect();
+        let (seen, mut gate) = tokio::sync::mpsc::unbounded_channel();
+        let server = tokio::spawn(async move {
+            for i in 0..2 {
+                let (mut socket, _) = listener.accept().await?;
+                let mut bytes = Vec::new();
+                loop {
+                    let n = socket.read_buf(&mut bytes).await?;
+                    ensure!(n > 0);
+                    if let Some((_, body)) = std::str::from_utf8(&bytes)
+                        .ok()
+                        .and_then(|s| s.split_once("\r\n\r\n"))
+                    {
+                        if let Ok(data) = serde_json::from_str::<serde_json::Value>(body) {
+                            assert_eq!(data["model"], format!("model-{i}"));
+                            assert!(body.contains("previous-result"));
+                            assert!(!body.contains("abandoned"));
+                            break;
+                        }
+                    }
+                }
+                socket.write_all(b"HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nConnection: close\r\n\r\n").await?;
+                let prefix = if i == 0 { "Hola" } else { "Ho" };
+                let payload = serde_json::json!({"choices":[{"delta":{"content":prefix}}]});
+                socket
+                    .write_all(format!("data: {payload}\n\n").as_bytes())
+                    .await?;
+                if live && i == 0 {
+                    // The client must display a delta while the HTTP response is still open.
+                    ensure!(gate.recv().await.is_some());
+                }
+                let content = if i == 0 { " abandonado" } else { "la 🌙" };
+                let id = if i == 0 { "abandoned" } else { "winner" };
+                let call = serde_json::json!({"index":0,"id":id,"type":"function","function":{"name":"write_file","arguments":"{\"path\":\"file\",\"content\":\"1\"}"}});
+                let frame = serde_json::json!({"choices":[{"delta":{"content":content,"tool_calls":[call]}}]});
+                socket
+                    .write_all(format!("data: {frame}\n\n").as_bytes())
+                    .await?;
+                if i == 1 && !second_fails {
+                    socket.write_all(b"data: {\"choices\":[{\"delta\":{},\"finish_reason\":\"tool_calls\"}]}\n\ndata: [DONE]\n\n").await?;
+                }
+                socket.shutdown().await?;
+            }
+            Ok::<_, anyhow::Error>(())
+        });
+        let history = [Exchange {
+            answer: Answer {
+                calls: vec![Call {
+                    id: "existing".into(),
+                    name: "read_file".into(),
+                    arguments: serde_json::json!({}),
+                }],
+                ..Default::default()
+            },
+            results: vec!["previous-result".into()],
+        }];
+        let req = Request {
+            model: "auto",
+            system: "",
+            prompt: "hi",
+            tools: &[],
+            history: &history,
+            input_limit: 4096,
+        };
+        let gateway = Gateway::new()?;
+        let mut events = Vec::new();
+        let result = cfg.catalog.pools[0]
+            .stream(&cfg, &gateway, req, |event| {
+                if events.is_empty() && live {
+                    assert_eq!(event, RoutedText::Draft("Hola".into()));
+                    let _ = seen.send(());
+                }
+                events.push(event);
+                Ok(())
+            })
+            .await;
+        server.await??;
+        if second_fails {
+            assert!(result.is_err())
+        } else {
+            let (_, model, answer) = result?;
+            assert_eq!(model, "model-1");
+            assert_eq!(answer.text, "Hola 🌙");
+            assert_eq!(answer.calls.len(), 1);
+            assert_eq!(answer.calls[0].id, "winner");
+            assert_eq!(answer.calls[0].arguments["content"], "1");
+        }
+        Ok(events)
+    }
+
+    #[tokio::test]
+    async fn streaming_recovers_from_eof_mid_tool_without_duplicate_text_or_calls() -> Result<()> {
+        let events =
+            tokio::time::timeout(Duration::from_secs(8), fail_mid_reply(true, false)).await??;
+        assert_eq!(
+            events,
+            [
+                RoutedText::Draft("Hola".into()),
+                RoutedText::Draft(" abandonado".into()),
+                RoutedText::Discard,
+                RoutedText::Draft("Hola 🌙".into()),
+                RoutedText::Text("Hola 🌙".into()),
+            ]
+        );
+        Ok(())
+    }
+    #[tokio::test]
+    async fn complete_mode_never_exposes_unfinished_text() -> Result<()> {
+        let events =
+            tokio::time::timeout(Duration::from_secs(8), fail_mid_reply(false, false)).await??;
+        assert_eq!(events, [RoutedText::Text("Hola 🌙".into())]);
+        Ok(())
+    }
+    #[tokio::test]
+    async fn exhausted_pool_discards_every_draft() -> Result<()> {
+        let events =
+            tokio::time::timeout(Duration::from_secs(8), fail_mid_reply(true, true)).await??;
+        assert_eq!(events.last(), Some(&RoutedText::Discard));
+        assert!(!events.iter().any(|e| matches!(e, RoutedText::Text(_))));
         Ok(())
     }
 }

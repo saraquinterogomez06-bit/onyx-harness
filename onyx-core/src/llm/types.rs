@@ -24,6 +24,8 @@ pub struct Usage {
 
 #[derive(Default)]
 pub struct Answer {
+    /// Local routing metadata, never serialized into the provider history.
+    pub pool_member: Option<String>,
     pub text: String,
     pub calls: Vec<Call>,
     pub usage: Usage,

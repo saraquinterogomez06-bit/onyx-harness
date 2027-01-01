@@ -28,3 +28,17 @@ dialog:has(.pool-panel){width:min(900px,95vw);background:#171717;color:#ECECEC;s
 .pool-pill b{color:#9ECE6A;white-space:nowrap;font-weight:500}
 .quick-pool{max-width:130px;background:#212121;border-radius:8px;font-size:12px;padding:5px}
 @media(max-width:620px){.pool-row{flex-wrap:wrap}.pool-panel>.row{flex-wrap:wrap}.pool-panel>.row input{flex:1}.quick-pool{max-width:78px}}
+
+.pool-panel .delivery-mode {
+  display:grid;
+  grid-template-columns: minmax(0,1fr) minmax(0,1fr);
+  align-items:center;
+  gap:8px 14px;
+  padding:12px 14px;
+  border:1px solid #353535;
+  background:#212121;
+  border-radius:12px;
+  color:#ECECEC;
+}
+.pool-panel .delivery-mode small { grid-column:1/-1; font-weight:400 }
+@media(max-width:540px){.pool-panel .delivery-mode{grid-template-columns:1fr}}

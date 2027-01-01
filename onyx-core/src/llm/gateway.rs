@@ -29,15 +29,23 @@ impl Gateway {
         Ok(crate::harness::context_manager::tokens(&body)+if self.1.is_some(){2048}else{0})
     }
 
-    pub async fn routed<F: std::future::Future<Output = Result<()>>>(
-        &self, cfg:&crate::config::Config, provider:ApiProvider, req:Request<'_>, emit:impl FnMut(String)->F,
-    )->Result<(ApiProvider,String,Answer)>{
-        if let Some(pool)=cfg.pool(&provider.name){
-            return pool.stream(cfg,self,req,emit).await
+    pub async fn routed(
+        &self,
+        cfg: &crate::config::Config,
+        provider: ApiProvider,
+        req: Request<'_>,
+        mut emit: impl FnMut(crate::provider_pool::RoutedText) -> Result<()>,
+    ) -> Result<(ApiProvider, String, Answer)> {
+        if let Some(pool) = cfg.pool(&provider.name) {
+            return pool.stream(cfg, self, req, emit).await;
         }
-        let model=req.model.to_owned();
-        let answer=self.stream(&provider,req,emit).await?;
-        Ok((provider,model,answer))
+        let model = req.model.to_owned();
+        let answer = self
+            .stream(&provider, req, |delta| {
+                std::future::ready(emit(crate::provider_pool::RoutedText::Text(delta)))
+            })
+            .await?;
+        Ok((provider, model, answer))
     }
 
     pub async fn stream<F: std::future::Future<Output = Result<()>>>(

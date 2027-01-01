@@ -1,14 +1,30 @@
 # OnyxHarness
 
-![OnyxHarness 0.2.0 · Free Providers & Pools](docs/assets/update-0.2.0.gif)
+![OnyxHarness v0.2.1 · Live streaming for Free Pool](docs/assets/update-0.2.1.gif)
 
 Explore a repository, review a patch, and check the result in a browser alongside your chat. OnyxHarness runs its coding engine locally in Rust and gives you control over which models read the project and which model writes the changes.
 
-## New in v0.2.0
+## New in v0.2.1
 
-[Release notes](docs/release-0.2.0.md)
+[Release notes](docs/release-0.2.1.md)
 
-[Download the Windows x64 installer](https://github.com/saraquinterogomez06-bit/onyx-harness/releases/download/v0.2.0/OnyxHarness_0.2.0_x64-setup.exe) · [SHA-256 checksum](https://github.com/saraquinterogomez06-bit/onyx-harness/releases/download/v0.2.0/SHA256SUMS.txt)
+[Download the Windows x64 installer](https://github.com/saraquinterogomez06-bit/onyx-harness/releases/download/v0.2.1/OnyxHarness_0.2.1_x64-setup.exe) · [SHA-256 checksum](https://github.com/saraquinterogomez06-bit/onyx-harness/releases/download/v0.2.1/SHA256SUMS.txt) · [Previous release](https://github.com/saraquinterogomez06-bit/onyx-harness/releases/tag/v0.2.0)
+
+**See text as it arrives.** In Settings, open **Free Providers & Pools → Free Pool & Pools**. Under **Entrega de la respuesta**, select **Streaming en tiempo real**. New pools start with live streaming. You can choose a different mode for each pool, on both Free and Pro.
+
+![Live streaming selected in Free Pool](docs/assets/v021-live.png)
+
+**Keep the original delivery mode.** Pools saved in 0.2.0 open in **Respuesta completa**. Switch back at any time to see a single reply once a provider finishes. Changing this setting preserves the routing strategy, model order, credentials and assigned roles.
+
+![Complete response mode with the same members](docs/assets/v021-complete.png)
+
+**What happens when a stream breaks?** An eligible replacement receives the conversation and completed tool results. The chat keeps matching text and replaces any part of the unfinished reply that differs. Earlier confirmed steps stay visible. Only a validated attempt can add a message to history or submit a tool call. A matching call from the preceding tool round can reuse its result when the pool changes members, even if the new provider assigns a different call ID.
+
+![Live delivery with automatic routing](docs/assets/v021-routing.png)
+
+This update includes the 11-provider catalog, Windows DPAPI storage, model roles, three routing strategies, member health and the Free and Pro limits introduced in [0.2.0](https://github.com/saraquinterogomez06-bit/onyx-harness/releases/tag/v0.2.0). Both response modes are available in the public Free build. Screenshots use example accounts.
+
+## Free Providers & Pools
 
 **Choose a provider.** Open **Settings → Free Providers & Pools**. Search 11 providers by model or role. Follow the key link to the provider console. Select a model, enter your key and choose **Probar** to measure a short live request. Windows protects saved keys with DPAPI. For Cloudflare use `Account ID:API Token`.
 
@@ -18,7 +34,7 @@ Explore a repository, review a patch, and check the result in a browser alongsid
 
 ![Three ordered providers in Free Pool](docs/assets/v020-pool.png)
 
-**Choose a routing strategy.** Cascade follows priority. Round Robin rotates the starting provider. Smart routing checks estimated context and tool support on each request. When an endpoint fails, the next eligible provider receives the same conversation and tool results. The chat indicator tracks the current model and available members. Pooled replies appear once an attempt finishes.
+**Choose a routing strategy.** Cascade follows priority. Round Robin rotates the starting provider. Smart routing checks estimated context and tool support on each request. When an endpoint fails, the next eligible provider receives the same conversation and tool results. The chat indicator tracks the current model and available members. Both delivery modes work with all three strategies.
 
 ![Automatic selection and priority controls](docs/assets/v020-smart.png)
 
