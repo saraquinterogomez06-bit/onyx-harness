@@ -331,7 +331,8 @@ export function Preferences({ manual, cfg, save, close, folder, pending, error }
           {cfg.license && <p className="text-sage">{language === 'es' ? cfg.license.replace('Lifetime', 'Vitalicio') : cfg.license}</p>}
           <button className="secondary" onClick={async () => {
             try {
-              const path = await open({ multiple: false, filters: [{name:'Pro', extensions:['bundle']}] })
+              setFailure('')
+              const path = await open({ multiple: false, filters: [{name:'Pro', extensions:['bundle']}, {name:'All', extensions:['*']}] })
               if (path) await save('select_pro_bundle', { path })
             } catch (e) { setFailure(String(e)) }
           }}>{ui("Seleccionar pro.bundle")}</button>
@@ -340,7 +341,7 @@ export function Preferences({ manual, cfg, save, close, folder, pending, error }
       <button className="github-star" type="button" onClick={() => rpc('star_on_github').catch(e => setFailure(String(e)))}>
         ⭐ Star OnyxHarness on GitHub
       </button>
-      {(failure || error) && <p role="alert" className="problem">{failure || error}</p>}
+      {(error || failure) && <p role="alert" className="problem">{ui(error || failure)}</p>}
     </fieldset>
   </Modal>
 }

@@ -27,7 +27,7 @@ export const commands = [
   ['/swarm', 'Comparar soluciones con Pro', Network],
   ['/settings', 'Configuración', Settings2],
   ['/mcp', 'Servidores MCP', Blocks],
-  ['/skills', 'Skills', WandSparkles],
+  ['/skills', 'Explore Skills', WandSparkles],
   ['/verify', 'Verificar proyecto', ShieldCheck],
   ['/preview', 'Navegador integrado', Globe2],
   ['/cost', 'Costes de la sesión', Layers],
@@ -51,7 +51,7 @@ export function Sidebar({ moveTab, visible, cfg, turns, chats, current, run, cho
   }, [])
   return <aside hidden={!visible} aria-label={ui("Barra lateral")}>
     <button className="brand row" onClick={reveal}><Mark size={21}/>OnyxHarness
-      <small>v0.1.8</small>
+      <small>v0.1.9</small>
     </button>
     <button className="project row" onClick={choose} disabled={busy} title={cfg?.workspace || ui("Elegir carpeta")}>
       <FolderOpen className="text-onyx" size={19}/>

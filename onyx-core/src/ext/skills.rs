@@ -76,6 +76,9 @@ impl Skill {
             self.body
         ))
     }
+    pub fn name(&self) -> &str {
+        &self.meta.name
+    }
     pub fn label(&self) -> String {
         format!(
             "{} · {} · {}",
@@ -271,4 +274,77 @@ impl Skills {
         );
         Ok(current)
     }
+}
+
+#[derive(Deserialize)]
+pub(super) struct Recipe {
+    pub id: String,
+    pub name: String,
+    pub description: String,
+    pub body: String,
+}
+
+fn gallery() -> &'static [Recipe] {
+    static SKILLS: std::sync::OnceLock<Vec<Recipe>> = std::sync::OnceLock::new();
+    SKILLS.get_or_init(|| serde_json::from_str(include_str!("../../../src/skills.json"))
+        .expect("Catálogo de skills inválido"))
+}
+
+impl Skills {
+    pub(super) fn lookup(&self, id: &str) -> Result<&'static Recipe> {
+        let item = gallery().iter().find(|item| item.id == id).context("Skill fuera del catálogo")?;
+        ensure!(!self.list().any(|s| s.name().eq_ignore_ascii_case(id)), "Skill ya instalada");
+        Ok(item)
+    }
+
+    pub(super) fn install(&mut self, id: &str) -> Result<String> {
+        let item = self.lookup(id)?;
+        let meta = Metadata {
+            name: item.id.clone(),
+            description: item.description.clone(),
+            triggers: vec![item.id.clone(),item.name.clone()],
+            enabled: true,
+            extra: Default::default(),
+        };
+        let markdown = format!("---\n{}---\n{}",serde_yaml::to_string(&meta)?,item.body);
+        self.create_or_import_skill(&markdown, id)
+    }
+
+    pub(super) fn recommendations(&self, goal: &str) -> String {
+        let words = |s: &str| s.to_lowercase().split(|c:char| !c.is_alphanumeric())
+            .filter(|w| w.len()>2 && !matches!(*w,"para"|"con"|"las"|"los"|"que"|"del"|"una"|"the"|"and"|"por"|"sin"))
+            .map(str::to_owned).collect::<std::collections::BTreeSet<_>>();
+        let query = words(goal);
+        let mut matches = Vec::new();
+        for entry in gallery() {
+            let score = words(&entry.name).intersection(&query).count()*3
+                + words(&entry.description).intersection(&query).count();
+            if score >= 3 && self.lookup(&entry.id).is_ok() {
+                matches.push((std::cmp::Reverse(score), &entry.id, &entry.description));
+            }
+        }
+        matches.sort();
+        matches.into_iter().take(6).map(|(_,id,desc)|format!("{id}: {desc}")).collect::<Vec<_>>().join("\n")
+    }
+}
+
+#[test]
+fn catalog_installs_valid_markdown_without_overwrites() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let mut store = Skills::scan(dir.path(), dir.path())?;
+    assert!(gallery().len() >= 200);
+    assert!(store.recommendations("React renders").contains("react"));
+    assert!(store.install("../x").is_err());
+    let mut bodies = std::collections::BTreeSet::new();
+    for item in gallery() {
+        assert!(bodies.insert(&item.body));
+        store.install(&item.id)?;
+        assert!(store.install(&item.id).is_err());
+    }
+    let store = Skills::scan(dir.path(),dir.path())?;
+    assert!(store.errors.is_empty());
+    for item in gallery() {
+        assert_eq!(store.load_skill(&item.id)?.trim(),item.body.trim());
+    }
+    Ok(())
 }

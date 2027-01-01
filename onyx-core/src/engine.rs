@@ -167,6 +167,10 @@ impl Engine {
         &self.root
     }
 
+    pub fn checkpoints(&self) -> Result<Vec<(String, i64, Vec<PathBuf>)>> {
+        crate::git::shadow::Shadow::open(&self.root, &self.dir)?.recent()
+    }
+
     pub fn changes(&self, checkpoint: &str) -> Result<Vec<(PathBuf, String)>> {
         crate::git::shadow::Shadow::open(&self.root, &self.dir)?.changes(checkpoint)
     }
@@ -299,7 +303,7 @@ impl Engine {
         let input = input.trim();
         ensure!(!input.is_empty(), "Escribe un mensaje");
         if let Some(id) = input.strip_prefix("/undo ") {
-            ensure!(id.len() == 40 && id.bytes().all(|b| b.is_ascii_hexdigit()), "Identificador inválido");
+            ensure!(id.split(':').count() <= 2 && id.split(':').all(|oid| oid.len()==40 && oid.bytes().all(|b| b.is_ascii_hexdigit())), "Identificador inválido");
         }
         if matches!(input, "/undo" | "/map" | "/cost") || input.starts_with("/undo ") {
             if input.starts_with("/undo") && self.cfg.ask_approval {
@@ -395,7 +399,7 @@ impl Engine {
                     "El archivo cambió. Cancela y elígelo de nuevo"
                 );
                 self.legal.accept(&self.dir, Some(&input))?;
-                next.pro_bundle = Some(bundle.path);
+                next.pro_bundle = Some(bundle.persist(&self.dir)?);
                 next.pro_sha256 = Some(bundle.hash);
                 activate = true;
             }
@@ -636,7 +640,9 @@ mod tests {
         engine.update(select())?;
         engine.update(Command::Confirm(PHRASE.into()))?;
         assert!(engine.pro.is_some() && Engine::load(dir.path().into())?.pro.is_some());
-        fs::write(path, "otro")?;
+        fs::remove_file(path)?;
+        assert!(Engine::load(dir.path().into())?.pro.is_some());
+        fs::write(engine.cfg.pro_bundle.unwrap(), "otro")?;
         assert!(Engine::load(dir.path().into())?.pro.is_none());
         Ok(())
     }

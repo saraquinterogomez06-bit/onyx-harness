@@ -239,7 +239,7 @@ impl<'a> HarnessEngine<'a> {
                 let result = if c.name.starts_with("mcp_")
                     || matches!(
                         c.name.as_str(),
-                        "suggest_mcp" | "load_skill" | "install_mcp_from_url" | "create_or_import_skill"
+                        "suggest_mcp" | "suggest_skill" | "load_skill" | "install_mcp_from_url" | "create_or_import_skill"
                     ) {
                     self.extensions
                         .invoke(self.home, self.budget, &self.events, c)

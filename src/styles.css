@@ -227,3 +227,13 @@ button:active:not(:disabled){filter:brightness(.91)}
 :focus-visible{outline:2px solid #accaff;outline-offset:2px}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{transition:none!important;animation:none!important;scroll-behavior:auto!important}}
 @media(max-height:690px){aside{overflow:auto;padding:8px}aside h3{margin-top:12px}aside .nav,aside .new,aside .project{padding:6px 9px;min-height:32px}}
+
+.chat-actions { position:relative;display:flex;gap:6px;align-items:center;margin:3px auto;width:min(94%,780px);font-size:12px;color:#b9b9b9 }
+.chat-actions button { display:flex;align-items:center;gap:6px;padding:5px 9px;border-radius:8px }
+.chat-actions button:hover,.chat-actions button[aria-expanded=true] {background:#292929;color:white}
+.chat-actions svg {width:15px;height:15px;flex-shrink:0}
+.chat-actions .history-dismiss {position:fixed;inset:0;z-index:30;background:transparent!important}
+.chat-actions section {position:absolute;bottom:110%;z-index:31;left:0;max-height:42vh;overflow:auto;background:#1a1a1a;border:1px solid #343434;border-radius:14px;box-shadow:0 12px 30px #0006;padding:12px;width:min(100%,520px)}
+.chat-actions section button {width:100%;text-align:left;padding-block:10px}
+.chat-actions section span {overflow:hidden;white-space:nowrap;text-overflow:ellipsis;flex:1;color:#eee}
+.chat-actions section strong {display:block;padding:5px 9px}

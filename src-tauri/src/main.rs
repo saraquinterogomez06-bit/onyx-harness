@@ -280,6 +280,11 @@ fn cancel_pro_nda(state: State<'_, Desktop>) -> Response<Settings> {
 }
 
 #[tauri::command]
+fn recent_checkpoints(state: State<'_, Desktop>) -> Response<Vec<(String, i64, Vec<PathBuf>)>> {
+    state.acquire()?.checkpoints().map_err(|e| e.to_string())
+}
+
+#[tauri::command]
 fn send_message(app: AppHandle, state: State<'_, Desktop>, message: String) -> Response<u64> {
     state.submit(app, message)
 }
@@ -458,6 +463,6 @@ fn desktop_commands() -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool + Send 
             project_summary, get_changes, new_session, get_config, start_oauth_login, disconnect_oauth, get_auth_status, set_workspace, get_agreements, accept_eula, add_provider,
             set_api_key, remove_api_key, select_provider, set_models, list_models, set_approval_mode,
             select_pro_bundle, accept_pro_nda, cancel_pro_nda,
-            send_message, undo, swarm, mcp_credential_page, mcp, skills, respond_dialog,
+            send_message, recent_checkpoints, undo, swarm, mcp_credential_page, mcp, skills, respond_dialog,
     ]
 }

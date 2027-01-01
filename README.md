@@ -1,12 +1,50 @@
 # OnyxHarness
 
-![OnyxHarness · NEW UPDATE · v0.1.8 · Pro · Coming soon](docs/assets/update-0.1.8.gif)
+![OnyxHarness · NEW UPDATE · v0.1.9 · Pro · Coming soon](docs/assets/update-0.1.9.gif)
 
 Explore a repository, review a patch, and check the result in a browser alongside your chat. OnyxHarness runs its coding engine locally in Rust and gives you control over which models read the project and which model writes the changes.
 
-## New in v0.1.8
+## New in v0.1.9
 
-[Download the Windows x64 installer](https://github.com/saraquinterogomez06-bit/onyx-harness/releases/download/v0.1.8/OnyxHarness_0.1.8_x64-setup.exe) · [Release notes](docs/release-0.1.8.md) · [Catalog and verification](docs/mcp-directory.md)
+[Download the Windows x64 installer](https://github.com/saraquinterogomez06-bit/onyx-harness/releases/download/v0.1.9/OnyxHarness_0.1.9_x64-setup.exe) · [Release notes](docs/release-0.1.9.md) · [SHA-256 checksum](https://github.com/saraquinterogomez06-bit/onyx-harness/releases/download/v0.1.9/SHA256SUMS.txt)
+
+**Choose from 208 skills.** Open **Explore Skills** or type `/skills`. Browse eight categories, search for a task, and select the icon to read the instructions. Click **+** to save a Markdown file in your local skills folder. A check mark confirms installation.
+
+![Browse the Skills gallery by category and see the install buttons on each card](docs/assets/v019-directory.png)
+
+**Get a suggestion in chat.** Ask the agent to investigate repeated renders in a React dashboard. If a catalog skill fits, the agent can offer it in the conversation. **Install** loads the procedure for this task. **Ignore** lets the agent continue with its current tools.
+
+![A React review in the Windows desktop app with a skill suggestion and Install and Ignore buttons](docs/assets/v019-chat.png)
+
+**Restore an earlier change.** Open **Checkpoints** above the composer. Each row shows the time and the files touched. Choose a row to undo that edit and all later edits in the workspace. The engine checks for external changes before writing.
+
+![Recent changes with timestamps and file names in the chat toolbar](docs/assets/v019-history.png)
+
+**Manage your skills.** Open **Installed** to disable, reactivate or remove a procedure. Under **Create New**, you can import Markdown or turn a recent task into a reusable skill. The built-in catalog is written in Spanish.
+
+## Free vs. Pro
+
+**Free is available today. Pro · Coming soon.** Existing license holders can continue using eligible features in their licensed build. The Windows installer is the public Free build.
+
+| Feature | Free | Pro |
+| --- | --- | --- |
+| Directory, filters, manual setup, OAuth and agent suggestions | All 317 entries and unlimited suggestions | Included |
+| Skills gallery, chat suggestions and visual checkpoints | All 208 skills and recent project checkpoints | Included |
+| Active MCP servers | 3 at a time, keep additional configurations | No plan limit, subject to machine resources |
+| Chat, model profiles, BYOK, Ollama, terminal, browser and project search | Included | Included |
+| Patch review, /undo, code copy, Markdown export and per-turn usage | Included | Included |
+| Auto-Verify | Automatic command detection and up to two repair rounds | Standard included. Planned project-specific lint, test and build steps will keep approvals and the two-round cap |
+| Swarm | Pro only | Parallel comparison in licensed builds |
+| MCP profiles per project | — | Planned. Switch sets when opening a project and duplicate a profile without secrets |
+| Advanced statistics | — | Planned. Usage and savings trends by model, project and period |
+
+![Free and Pro comparison with prices and planned features](docs/assets/v018-plans.png)
+
+Model API usage is billed separately. Your workspace, saved MCP configurations and Free features stay available after a monthly license expires. Switch off a server to make room for a different one. See [license terms and existing prices](#license-options).
+
+## v0.1.8 · MCP directory and chat suggestions
+
+[Release notes](docs/release-0.1.8.md) · [Catalog and verification](docs/mcp-directory.md)
 
 **Search 317 MCP servers in the desktop app.** Open **MCP servers** from the sidebar or type **/mcp**. Search for `PostgreSQL`, `GitHub` or `design`, then narrow the results by category. Select a server's icon to inspect its provider, source, transport and requirements.
 
@@ -19,25 +57,6 @@ Explore a repository, review a patch, and check the result in a browser alongsid
 **Keep your setup.** Select **+** and review the requested access and any package command. For Filesystem, choose the one folder you want to share. For GitHub, create a scoped personal access token in your system browser and paste it into the protected field. Reopen **Connected** to check, pause or reconfigure a server. Choosing a replacement at the Free limit keeps the current connections when the new handshake fails.
 
 **Connect a custom server.** Select **Add manually** and enter a local command such as `npx -y @modelcontextprotocol/server-memory` or a bare HTTPS MCP URL. Use the credential prompt for secrets. Local commands run with your Windows account's permissions. Install the runtime listed on the card first. Model and integration providers may require separate accounts or charge for use.
-
-## Free vs. Pro
-
-**Free is available today. Pro · Coming soon.** Existing license holders can continue using eligible features in their licensed build. The Windows installer is the public Free build.
-
-| Feature | Free | Pro |
-| --- | --- | --- |
-| Directory, filters, manual setup, OAuth and agent suggestions | All 317 entries and unlimited suggestions | Included |
-| Active MCP servers | 3 at a time, keep additional configurations | No plan limit, subject to machine resources |
-| Chat, model profiles, BYOK, Ollama, terminal, browser and project search | Included | Included |
-| Patch review, /undo, code copy, Markdown export and per-turn usage | Included | Included |
-| Auto-Verify | Automatic command detection and up to two repair rounds | Standard included. Planned project-specific lint, test and build steps will keep approvals and the two-round cap |
-| Swarm | Pro only | Parallel comparison in licensed builds |
-| MCP profiles per project | — | Planned. Switch sets when opening a project and duplicate a profile without secrets |
-| Advanced statistics | — | Planned. Usage and savings trends by model, project and period |
-
-![Free and Pro comparison with prices and planned features](docs/assets/v018-plans.png)
-
-Model API usage is billed separately. Your workspace, saved MCP configurations and Free features stay available after a monthly license expires. Switch off a server to make room for a different one. See [license terms and existing prices](#license-options).
 
 ## v0.1.6 · Terminal, search and verification
 

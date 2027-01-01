@@ -1,3 +1,5 @@
+import { SkillDirectory, SkillSuggestion } from './Skills'
+import { ChatActions } from './ChatActions'
 import { Directory, McpPrompt, Plans, Suggestion } from './Directory'
 import { ProjectTools } from './ProjectTools'
 import { ui, useLanguage } from './i18n'
@@ -18,7 +20,7 @@ import { Modal, QuickSetup, Preferences, ProjectPicker, SecurityDialog } from '.
 import { ResponseCard } from './Conversation'
 
 type Panel = 'plans' | 'settings' | 'folder' | 'skill_setup' | 'mcp_setup'
-type Active = { directory?: boolean; previous?: Chat; id?: number; events: HarnessEvent[]; checkpoint?: string; restoring?: string }
+type Active = { directory?: boolean; previous?: Chat; id?: number; events: HarnessEvent[]; checkpoint?: string; restoring?: string; restored?: string[] }
 
 export default function App() {
   useLanguage()
@@ -186,7 +188,7 @@ export default function App() {
     if (event.type === 'dialog') {
       setConnecting(false)
       setDialog(event)
-      if(event.title==='MCP:suggest' && following.current){
+      if(['MCP:suggest','Skills:suggest'].includes(event.title) && following.current){
         if(split)web.openWorkspace()
         requestAnimationFrame(()=>document.querySelector('.suggestion')?.scrollIntoView({block:'nearest'}))
       }
@@ -200,7 +202,7 @@ export default function App() {
     }
     if (event.type === 'finished') {
       setConnecting(false)
-      if(task.directory && !event.success)setError(ui('Revisa la conexión MCP'))
+      if(task.directory && !event.success)setError(accumulated.current || ui('Revisa la conexión MCP'))
       setVerifying(false)
       setDialog(undefined)
       setPrompt(undefined)
@@ -226,9 +228,10 @@ export default function App() {
       index()
     }
     if (success && task.restoring) {
+      const restored = task.restored || []
       setTurns(prev => {
         const original = prev.findLastIndex(turn => turn.checkpoint && !turn.undone)
-        return prev.map((turn, i) => (task.restoring === '*' ? i === original : turn.checkpoint === task.restoring)
+        return prev.map((turn, i) => (task.restoring === '*' ? i === original : turn.checkpoint === task.restoring || !!turn.checkpoint && restored.includes(turn.checkpoint))
           ? { ...turn, undone: true } : turn)
       })
       index()
@@ -421,7 +424,7 @@ export default function App() {
     requestAnimationFrame(() => document.querySelector<HTMLTextAreaElement>('.composer textarea')?.focus())
   }
 
-  async function run(value: string, jpeg?: string) {
+  async function run(value: string, jpeg?: string, restored?: string[]) {
     if (active.current || pending) return
     setError('')
     if (!desktop) {
@@ -449,17 +452,19 @@ export default function App() {
       if (draft.trim() === value) setDraft('')
       return
     }
-    if (!jpeg && (value === '/settings' || cfg.stage !== 'workspace' || (onboarding && turns.length === 0 && !['/mcp','mcp_setup'].includes(value)))) {
+    if (!jpeg && (value === '/settings' || cfg.stage !== 'workspace' || (onboarding && turns.length === 0 && !['/mcp','mcp_setup','/skills','skill_setup'].includes(value)))) {
       if (!value.startsWith('/') && !value.endsWith('_setup') && cfg.stage !== 'workspace') setDraft(value)
       if (value === '/settings' && draft.trim() === value) setDraft('')
       setPanel('settings')
       return
     }
     if (!jpeg && value === 'mcp_setup') value = '/mcp'
-    if (!jpeg && value === 'skill_setup') {
-      setPanel(value)
-      return
+    if (!jpeg && value === '/skills') {
+      sessionStorage.setItem('skills.tab','0')
+      sessionStorage.removeItem('skills.search')
+      sessionStorage.removeItem('skills.group')
     }
+    if (!jpeg && value === 'skill_setup') { sessionStorage.setItem('skills.tab','2'); value='/skills' }
     if (!jpeg && value === '/swarm') { if(!cfg.pro)setPanel('plans');else setDraft('/swarm '); return }
     if (split && web.collapsed && !jpeg && value !== '/map' && !value.startsWith('/undo')) web.openWorkspace()
     if (!jpeg && value === '/map' && split) {
@@ -470,10 +475,10 @@ export default function App() {
     }
     if (web.tab !== 'chat' && (jpeg || !value.startsWith('/undo'))) web.select('chat')
     accumulated.current = ''
-    const task: Active = { directory: value==='/mcp', events: [], previous: chat && turns.length ? { ...chat, turns } : undefined }
+    const task: Active = { directory: ['/mcp','/skills'].includes(value), events: [], previous: chat && turns.length ? { ...chat, turns } : undefined }
     const restore = !jpeg && (value === '/undo' || value.startsWith('/undo '))
     const checkpoint = restore ? value.slice(6).trim() : ''
-    if (restore) task.restoring = checkpoint || '*'
+    if (restore) { task.restoring = checkpoint || '*'; task.restored=restored }
     active.current = task
     if(!task.directory)following.current = true
     setBusy(true)
@@ -487,9 +492,6 @@ export default function App() {
       } else switch (prompt) {
         case '/mcp': case '/skills':
           id = await rpc<number>(prompt.slice(1), { source: source || null })
-          break
-        case '/swarm':
-          id = await rpc<number>('swarm', { goal: source })
           break
         case '/undo':
           id = await rpc<number>('undo', { checkpoint: checkpoint || null })
@@ -514,7 +516,7 @@ export default function App() {
   async function answer(choice: Choice) {
     const dialogId = dialog?.dialog_id
     if(dialog && (dialog.title.startsWith('MCP:') || dialog.mode==='credential' || active.current?.directory)){
-      setConnecting(choice.action!=='cancel')
+      setConnecting(dialog.title.startsWith('MCP:') && choice.action!=='cancel')
     }
     try { await rpc('respond_dialog', { dialogId, choice }) }
     catch (e) {
@@ -556,6 +558,7 @@ export default function App() {
                 {turns.map(turn => <div key={turn.id} id={'task-' + turn.id}>
                   <ResponseCard turn={turn} canUndo={!blocked && latest?.id === turn.id}
                     undo={() => run('/undo ' + turn.checkpoint)}/>
+                  {dialog?.title==='Skills:suggest' && turn.id===active.current?.id && <SkillSuggestion data={dialog} key={dialog.dialog_id} answer={answer}/>}
                   {dialog?.title==='MCP:suggest' && turn.id===active.current?.id && <Suggestion data={dialog} key={dialog.dialog_id} answer={answer}/>}
                 </div>)}
               </div>}
@@ -571,6 +574,8 @@ export default function App() {
             reveal={()=>{ if(split && web.collapsed) web.collapse(false); web.select('chat') }}
             send={text=>void run(text)}
             attach={block=>setDraft(old=>old+(old ? '\n\n' : '')+block+'\n')}/>}
+          {cfg?.stage==='workspace' && <ChatActions busy={blocked}
+            restore={ids=>void run('/undo ' + ids[0] + ':' + ids[ids.length-1],undefined,ids)} report={setError}/>}
           <Composer profile={profile} setProfile={switchProfile} report={setError} run={run} cfg={cfg} busy={blocked} setApproval={ask => save('set_approval_mode', { ask })} draft={draft} change={setDraft}
             folder={choose} narrow={!sidebar && !split} expand={() => foldSidebar(undefined)}/>
           </div>
@@ -585,7 +590,7 @@ export default function App() {
     </div>
     {panel === 'skill_setup' &&
       <QuickSetup skill close={dismiss} run={run}/>}
-    {panel === 'plans' && <Modal title="OnyxHarness · 0.1.8" close={dismiss}><Plans pro={!!cfg?.pro}/></Modal>}
+    {panel === 'plans' && <Modal title="OnyxHarness · 0.1.9" close={dismiss}><Plans pro={!!cfg?.pro}/></Modal>}
     {panel === 'settings' && cfg && <Preferences manual={manual} cfg={cfg} save={save} close={dismiss}
       folder={choose} pending={pending} error={error}/>}
     {panel === 'folder' && <ProjectPicker select={path => save('set_workspace', { path })} close={dismiss} error={error}/>}
@@ -595,7 +600,7 @@ export default function App() {
       })}/>
     </div>}
     {connecting && !dialog && <div role="status" className="connecting-mcp">MCP · {document.documentElement.lang==='es'?'Conectando…':'Connecting…'}</div>}
-    {dialog && dialog.title !== 'MCP:suggest' && (['MCP:free','MCP:pro'].includes(dialog.title)
+    {dialog && !['MCP:suggest','Skills:suggest'].includes(dialog.title) && (dialog.title==='Skills' ? <SkillDirectory data={dialog} key={dialog.dialog_id} answer={answer}/> : ['MCP:free','MCP:pro'].includes(dialog.title)
       ? <Directory data={dialog} key={dialog.dialog_id} answer={answer}/>
       : dialog.mode==='credential'||['MCP:replace','MCP:oauth','MCP:waiting'].includes(dialog.title)
         ? <McpPrompt data={dialog} key={dialog.dialog_id} answer={answer}/>

@@ -315,3 +315,34 @@ async fn live_http_and_legacy_sse() -> Result<()> {
     }
     Ok(())
 }
+
+#[tokio::test]
+async fn skill_suggestions_require_explicit_install() -> Result<()> {
+    let home = tempfile::tempdir()?;
+    let root = tempfile::tempdir()?;
+    let mut engine = Extensions::default();
+    let (events,mut rx) = tokio::sync::mpsc::unbounded_channel();
+    let budget = ContextBudget::default();
+    engine.prepare(home.path(),root.path(),"React",&events).await?;
+    assert!(engine.tools().iter().any(|t|t.name=="suggest_skill"));
+    for (id,accept) in [("react-renders",false),("react-efectos",true)] {
+        let call = Call {
+            id:String::new(),
+            name:"suggest_skill".into(),
+            arguments:json!({"id":id}),
+        };
+        let handle = async {
+            let Some(HarnessEvent::Dialog(d))=rx.recv().await else { panic!("Falta sugerencia") };
+            assert_eq!(d.title,"Skills:suggest");
+            assert_eq!(d.detail,id);
+            assert!(!home.path().join("skills").join(format!("{id}.md")).exists());
+            assert!(d.send.send(if accept { Choice::Accept } else { Choice::Cancel }).is_ok());
+        };
+        let (reply,()) = tokio::join!(engine.invoke(home.path(),&budget,&events,&call),handle);
+        reply?;
+        assert_eq!(engine.skills.load_skill(id).is_ok(),accept);
+        assert_eq!(engine.loaded.contains_key(id),accept);
+        assert!(engine.invoke(home.path(),&budget,&events,&call).await.is_err());
+    }
+    Ok(())
+}

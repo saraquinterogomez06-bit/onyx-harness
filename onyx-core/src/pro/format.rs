@@ -106,7 +106,7 @@ pub fn authenticate(bytes: &[u8], public: &[u8; 32], secret: &[u8]) -> Result<Pr
     let nonce = &prefix[MAGIC.len()..];
     let clear = cipher(secret, nonce)?.decrypt(Nonce::from_slice(nonce),
         Payload { msg: ciphertext, aad: prefix }).map_err(|_| anyhow::anyhow!("No se pudo descifrar pro.bundle"))?;
-    let payload: ProBundlePayload = serde_json::from_slice(&clear)?;
+    let payload: ProBundlePayload = serde_json::from_slice(&clear).context("Formato Pro inválido")?;
     payload.validate()?;
     Ok(payload)
 }

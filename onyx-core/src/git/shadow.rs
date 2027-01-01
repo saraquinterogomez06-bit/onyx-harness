@@ -202,6 +202,19 @@ impl Shadow {
         Ok(files)
     }
 
+    pub fn recent(&self) -> Result<Vec<(String, i64, Vec<PathBuf>)>> {
+        let mut result = Vec::new();
+        let mut cursor = self.tip()?;
+        while let Some(id) = cursor {
+            let commit = self.repo.find_commit(id)?;
+            let entries: BTreeMap<PathBuf, usize> = serde_json::from_slice(commit.message_bytes())?;
+            result.push((id.to_string(), commit.time().seconds(), entries.into_keys().collect()));
+            if result.len() == 20 { break; }
+            cursor = commit.parent_ids().next();
+        }
+        Ok(result)
+    }
+
     pub fn undo_paths(&self) -> Result<Vec<PathBuf>> {
         self.undo_expected(None)
     }
@@ -214,34 +227,44 @@ impl Shadow {
             self.round.is_none() || self.round == Some(id),
             "Otra sesión modificó el checkpoint"
         );
-        if let Some(expected) = expected {
-            ensure!(id.to_string() == expected, "Otra tarea modificó el proyecto");
+        // A single ID pins the tip. The history picker pins both the tip and
+        // the oldest round to undo, so concurrent edits invalidate the request.
+        let (expected, target) = match expected {
+            Some(pair) => pair.split_once(':').unwrap_or((pair, pair)),
+            None => ("", ""),
+        };
+        ensure!(expected.is_empty() || id.to_string() == expected, "Otra tarea modificó el proyecto");
+        let mut commit = self.repo.find_commit(id)?;
+        let mut pending = BTreeMap::<PathBuf, (Vec<u8>, Vec<u8>, bool)>::new();
+        loop {
+            let tree = commit.tree()?;
+            let entries: BTreeMap<PathBuf, usize> = serde_json::from_slice(commit.message_bytes())?;
+            for (path, i) in entries {
+                let blob = |suffix: &str| -> Result<Vec<u8>> {
+                    let entry = tree.get_name(&format!("{i}-{suffix}")).context("Checkpoint incompleto")?;
+                    Ok(self.repo.find_blob(entry.id())?.content().to_vec())
+                };
+                let old = blob("before")?;
+                let new = blob("after")?;
+                let created = tree.get_name(&format!("{i}-created")).is_some();
+                if let Some((_, previous, added)) = pending.get_mut(&path) {
+                    ensure!(!*added && *previous == new, "Cambios intermedios en {}", path.display());
+                    *previous = old;
+                    *added = created;
+                } else {
+                    pending.insert(path, (new, old, created));
+                }
+            }
+            if target.is_empty() || commit.id().to_string() == target { break; }
+            commit = commit.parent(0).context("Checkpoint fuera del historial")?;
         }
-        let commit = self.repo.find_commit(id)?;
-        let tree = commit.tree()?;
-        let entries: BTreeMap<PathBuf, usize> = serde_json::from_slice(commit.message_bytes())?;
         let mut changes = Vec::new();
         let mut undone = Vec::new();
-        for (path, i) in entries {
+        for (path,(new,old,created)) in pending {
             let file = resolve(&self.root, &path)?;
-            let blob = |suffix: &str| -> Result<Vec<u8>> {
-                let entry = tree
-                    .get_name(&format!("{i}-{suffix}"))
-                    .context("Checkpoint incompleto")?;
-                Ok(self.repo.find_blob(entry.id())?.content().to_vec())
-            };
-            let old = blob("before")?;
-            let new = blob("after")?;
             let actual = fs::read(&file)?;
-            let created = tree.get_name(&format!("{i}-created")).is_some();
-            if !created && actual == old {
-                continue;
-            }
-            ensure!(
-                actual == new,
-                "{} tiene cambios posteriores. Se conserva la ronda",
-                path.display()
-            );
+            if !created && actual == old { continue; }
+            ensure!(actual == new, "{} tiene cambios posteriores. Se conserva la ronda", path.display());
             undone.push(path);
             changes.push((file, new, old, created));
         }
@@ -283,5 +306,31 @@ fn create_new(file: &Path, data: &[u8]) -> Result<()> {
 fn remove_created(file: &Path, expected: &[u8]) -> Result<()> {
     ensure!(fs::read(file)? == expected, "Se conserva el archivo con cambios externos");
     fs::remove_file(file)?;
+    Ok(())
+}
+
+#[test]
+fn restore_history_checks_every_file_before_writing() -> Result<()> {
+    let root = tempfile::tempdir()?;
+    let home = tempfile::tempdir()?;
+    let path = Path::new("one.rs");
+    let file = root.path().join(path);
+    fs::write(&file,b"a")?;
+    let mut first = Shadow::begin(root.path(),home.path())?;
+    first.write(path,b"a",b"b")?;
+    let mut second = Shadow::begin(root.path(),home.path())?;
+    second.write(path,b"b",b"c")?;
+    second.create(Path::new("two.rs"),b"two")?;
+    let history = second.recent()?;
+    assert_eq!(history.len(),2);
+    let target = format!("{}:{}",history[0].0,history[1].0);
+    fs::write(&file,b"external")?;
+    assert!(second.undo_expected(Some(&target)).is_err());
+    assert!(root.path().join("two.rs").exists());
+    fs::write(&file,b"c")?;
+    second.undo_expected(Some(&target))?;
+    assert_eq!(fs::read(file)?,b"a");
+    assert!(!root.path().join("two.rs").exists());
+    assert!(second.recent()?.is_empty());
     Ok(())
 }

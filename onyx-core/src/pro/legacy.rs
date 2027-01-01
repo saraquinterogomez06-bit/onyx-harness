@@ -28,8 +28,8 @@ fn authenticate_legacy(bytes: &[u8]) -> Result<ProBundlePayload> {
     ensure!(public != &[0; 32], "Falta incrustar la clave pública del creador");
     let key = VerifyingKey::from_bytes(public)?;
     let bundle: LegacyBundle = serde_json::from_slice(bytes).context("Formato Pro inválido")?;
-    ensure!(serde_json::to_vec(&bundle)? == bytes, "Archivo Pro alterado");
-    let raw = hex::decode(&bundle.signature_hex)?;
+    // The issuer signs the canonical payload, independent of JSON indentation.
+    let raw = hex::decode(&bundle.signature_hex).context("Formato de firma inválido")?;
     ensure!(hex::encode(&raw) == bundle.signature_hex, "Firma no canónica");
     let signature = Signature::from_slice(&raw)?;
     key.verify_strict(&bundle.payload.message()?, &signature)

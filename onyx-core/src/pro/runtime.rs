@@ -5,6 +5,8 @@ use std::path::PathBuf;
 
 pub const PUBLIC_KEY_BYTES: [u8; 32] = [225,252,135,165,16,236,220,171,149,182,209,143,19,145,79,102,246,149,21,51,175,197,66,157,236,237,152,232,139,6,84,48];
 
+const BUNDLE_KEY: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/profile.bin"));
+
 pub const REVOKED_BUNDLE_IDS: &[&str] = &[];
 
 #[derive(Deserialize)]
@@ -16,6 +18,7 @@ struct Heuristics {
 pub struct Bundle {
     pub path: PathBuf,
     pub hash: String,
+    bytes: Vec<u8>,
     payload: ProBundlePayload,
     config: Heuristics,
 }
@@ -58,36 +61,72 @@ impl License {
 
 impl Bundle {
     pub fn open(path: &Path) -> Result<Self> {
-        ensure!(path.file_name().is_some_and(|s| s == "pro.bundle") && path.is_file(),
+        ensure!(path.is_file(),
             "Elige un archivo pro.bundle existente");
-        #[cfg(not(test))]
-        let public = PUBLIC_KEY_BYTES;
-        #[cfg(test)]
-        let public = testing_key().verifying_key().to_bytes();
-        Self::verify(path, &public, REVOKED_BUNDLE_IDS)
+        Self::verify(path, &PUBLIC_KEY_BYTES, REVOKED_BUNDLE_IDS)
+    }
+
+    pub(crate) fn persist(&self, dir: &Path) -> Result<PathBuf> {
+        let folder = dir.join("licenses").join(&self.hash);
+        std::fs::create_dir_all(&folder)?;
+        crate::config::save(&folder, "pro.bundle", &self.bytes)?;
+        Ok(folder.join("pro.bundle"))
     }
 
     fn verify(path: &Path, public: &[u8; 32], revoked: &[&str]) -> Result<Self> {
         let path = path.canonicalize()?;
-        let bytes = read_bundle(&path)?;
+        let raw = read_bundle(&path)?;
+        let bytes = normalized(&raw);
         // Only the previous issuer can validate pre-plan JSON licenses.
         let payload = if bytes.first() == Some(&b'{') {
-            authenticate_legacy(&bytes)?
+            authenticate_legacy(bytes)?
         } else {
             #[cfg(test)]
-            let profile: &[u8] = test_profile();
-            #[cfg(not(test))]
-            let profile: &[u8] = &[];
-            authenticate(&bytes, public, profile)?
+            if public == testing_key().verifying_key().as_bytes() {
+                return Self::decode(path, bytes, public, test_profile(), revoked);
+            }
+            #[cfg(test)]
+            if let Ok(bundle) = Self::decode(path.clone(), bytes, testing_key().verifying_key().as_bytes(), test_profile(), revoked) {
+                return Ok(bundle);
+            }
+            return Self::decode(path, bytes, public, BUNDLE_KEY, revoked);
         };
+        Self::validated(path, bytes, payload, revoked)
+    }
+
+    fn decode(path: PathBuf, bytes: &[u8], public: &[u8;32], secret: &[u8], revoked: &[&str]) -> Result<Self> {
+        // A signature can itself end in ASCII whitespace. Always try the intact packet first.
+        let mut candidate = bytes;
+        // Bound retries even on a file consisting entirely of padding.
+        let mut padding = 64;
+        let payload = loop {
+            match authenticate(candidate, public, secret) {
+                Ok(value) => break value,
+                Err(_) if padding > 0 && candidate.last().is_some_and(u8::is_ascii_whitespace) => {
+                    padding -= 1;
+                    candidate = &candidate[..candidate.len()-1];
+                }
+                Err(error) => return Err(error),
+            }
+        };
+        Self::validated(path, candidate, payload, revoked)
+    }
+
+    fn validated(path: PathBuf, bytes: &[u8], payload: ProBundlePayload, revoked: &[&str]) -> Result<Self> {
         ensure!(!revoked.contains(&payload.bundle_id.as_str()),
             "Licencia revocada por distribución no autorizada");
-        let config: Heuristics = serde_json::from_str(&payload.heuristics_config)?;
+        let config: Heuristics = serde_json::from_str(&payload.heuristics_config).context("Configuración Pro inválida")?;
         ensure!((2..=3).contains(&config.strategies.len())
             && config.strategies.iter().all(|s| !s.trim().is_empty() && s.len() <= 512)
             && hex::decode(&config.watermark)?.len() == 32, "Configuración Pro inválida");
-        Ok(Self { path, hash: hex::encode(Sha256::digest(bytes)), payload, config })
+        Ok(Self { path, bytes: bytes.to_vec(), hash: hex::encode(Sha256::digest(bytes)), payload, config })
     }
+}
+
+fn normalized(raw: &[u8]) -> &[u8] {
+    let bytes = raw.trim_ascii_start();
+    let bytes = bytes.strip_prefix(b"\xef\xbb\xbf").unwrap_or(bytes).trim_ascii_start();
+    if bytes.starts_with(b"{") { bytes.trim_ascii_end() } else { bytes }
 }
 
 include!("legacy.rs");
