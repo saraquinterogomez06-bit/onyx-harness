@@ -51,7 +51,7 @@ export function Sidebar({ moveTab, visible, cfg, turns, chats, current, run, cho
   }, [])
   return <aside hidden={!visible} aria-label={ui("Barra lateral")}>
     <button className="brand row" onClick={reveal}><Mark size={21}/>OnyxHarness
-      <small>v0.2.1</small>
+      <small>v0.2.2</small>
     </button>
     <button className="project row" onClick={choose} disabled={busy} title={cfg?.workspace || ui("Elegir carpeta")}>
       <FolderOpen className="text-onyx" size={19}/>

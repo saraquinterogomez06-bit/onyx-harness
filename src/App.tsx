@@ -602,7 +602,7 @@ export default function App() {
     </div>
     {panel === 'skill_setup' &&
       <QuickSetup skill close={dismiss} run={run}/>}
-    {panel === 'plans' && <Modal title="OnyxHarness · 0.2.1" close={dismiss}><Plans pro={!!cfg?.pro}/></Modal>}
+    {panel === 'plans' && <Modal title="OnyxHarness · 0.2.2" close={dismiss}><Plans pro={!!cfg?.pro}/></Modal>}
     {panel === 'settings' && cfg && <Preferences manual={manual} cfg={cfg} save={save} close={dismiss}
       folder={choose} pending={pending} error={error}/>}
     {panel === 'folder' && <ProjectPicker select={path => save('set_workspace', { path })} close={dismiss} error={error}/>}

@@ -39,9 +39,6 @@ pub enum Strategy {
 pub struct ProviderPool {
     pub name: String,
     pub strategy: Strategy,
-    // Existing 0.2.0 profiles keep their original delivery mode.
-    #[serde(default)]
-    pub live_stream: bool,
     pub members: Vec<Member>,
 }
 #[derive(Clone, Serialize, Deserialize)]
@@ -57,7 +54,6 @@ impl Default for Pools {
             pools: vec![ProviderPool {
                 name: FREE.into(),
                 strategy: Strategy::Cascade,
-                live_stream: true,
                 members: vec![],
             }],
         }
@@ -470,11 +466,7 @@ impl ProviderPool {
             let mut closed = false;
             let attempt = gateway
                 .stream(&client, r, |chunk| {
-                    let sent = if self.live_stream {
-                        draft.delta(chunk, &mut emit)
-                    } else {
-                        Ok(())
-                    };
+                    let sent = draft.delta(chunk, &mut emit);
                     closed = sent.is_err();
                     std::future::ready(sent)
                 })
@@ -589,7 +581,6 @@ mod tests {
         catalog.pools.push(ProviderPool {
             name: "Backup".into(),
             strategy: Strategy::Cascade,
-            live_stream: true,
             members: (0..120).map(member).collect(),
         });
         assert!(catalog.validate(false).is_err());
@@ -766,26 +757,28 @@ mod tests {
     }
 
     #[test]
-    fn old_pool_profiles_keep_complete_replies_and_allow_switching() -> Result<()> {
-        let mut cfg: Config = toml::from_str(
-            r#"
-        [[catalog.pools]]
-        name = "Free Pool"
-        strategy = "Cascade"
-        members = []
-        "#,
-        )?;
-        assert!(!cfg.catalog.pools[0].live_stream);
-        assert!(Pools::default().pools[0].live_stream);
-        cfg.catalog.pools[0].live_stream = true;
-        cfg.catalog.pools[0].strategy = Strategy::RoundRobin;
-        cfg.catalog.pools[0].members.push(member(0));
-        cfg.catalog.validate(false)?;
-        let saved = toml::to_string(&cfg)?;
-        let restored: Config = toml::from_str(&saved)?;
-        let pool = &restored.catalog.pools[0];
-        assert!(pool.live_stream && pool.strategy == Strategy::RoundRobin);
-        assert_eq!(pool.members[0].id, "0");
+    fn legacy_delivery_setting_is_ignored_and_removed_on_save() -> Result<()> {
+        for old in ["", "live_stream = false", "live_stream = true"] {
+            let raw = format!(
+                r#"
+                [[catalog.pools]]
+                name = "Free Pool"
+                strategy = "Cascade"
+                members = []
+                {old}
+            "#
+            );
+            let mut cfg: Config = toml::from_str(&raw)?;
+            cfg.catalog.pools[0].strategy = Strategy::RoundRobin;
+            cfg.catalog.pools[0].members.push(member(0));
+            cfg.catalog.validate(false)?;
+            let saved = toml::to_string(&cfg)?;
+            assert!(!saved.contains("live_stream"));
+            let restored: Config = toml::from_str(&saved)?;
+            let pool = &restored.catalog.pools[0];
+            assert!(pool.strategy == Strategy::RoundRobin);
+            assert_eq!(pool.members[0].id, "0");
+        }
         Ok(())
     }
 
@@ -843,13 +836,22 @@ mod tests {
         assert_eq!(prior_result(&history, &next, &repeated), None);
     }
 
-    async fn fail_mid_reply(live: bool, second_fails: bool) -> Result<Vec<RoutedText>> {
+    async fn fail_mid_reply(second_fails: bool) -> Result<Vec<RoutedText>> {
         use tokio::{
             io::{AsyncReadExt, AsyncWriteExt},
             net::TcpListener,
         };
         let listener = TcpListener::bind("127.0.0.1:0").await?;
-        let mut cfg = Config::default();
+        // Even a pool saved with buffered delivery in 0.2.1 must show the first frame.
+        let mut cfg: Config = toml::from_str(
+            r#"
+            [[catalog.pools]]
+            name = "Free Pool"
+            strategy = "Cascade"
+            live_stream = false
+            members = []
+        "#,
+        )?;
         cfg.providers.push(ApiProvider {
             name: "Ollama".into(),
             base_url: format!("http://{}", listener.local_addr()?),
@@ -857,7 +859,6 @@ mod tests {
             format: "ollama".into(),
         });
         let pool = &mut cfg.catalog.pools[0];
-        pool.live_stream = live;
         pool.members = (0..2).map(member).collect();
         let (seen, mut gate) = tokio::sync::mpsc::unbounded_channel();
         let server = tokio::spawn(async move {
@@ -885,7 +886,7 @@ mod tests {
                 socket
                     .write_all(format!("data: {payload}\n\n").as_bytes())
                     .await?;
-                if live && i == 0 {
+                if i == 0 {
                     // The client must display a delta while the HTTP response is still open.
                     ensure!(gate.recv().await.is_some());
                 }
@@ -926,7 +927,7 @@ mod tests {
         let mut events = Vec::new();
         let result = cfg.catalog.pools[0]
             .stream(&cfg, &gateway, req, |event| {
-                if events.is_empty() && live {
+                if events.is_empty() {
                     assert_eq!(event, RoutedText::Draft("Hola".into()));
                     let _ = seen.send(());
                 }
@@ -950,8 +951,7 @@ mod tests {
 
     #[tokio::test]
     async fn streaming_recovers_from_eof_mid_tool_without_duplicate_text_or_calls() -> Result<()> {
-        let events =
-            tokio::time::timeout(Duration::from_secs(8), fail_mid_reply(true, false)).await??;
+        let events = tokio::time::timeout(Duration::from_secs(8), fail_mid_reply(false)).await??;
         assert_eq!(
             events,
             [
@@ -965,16 +965,76 @@ mod tests {
         Ok(())
     }
     #[tokio::test]
-    async fn complete_mode_never_exposes_unfinished_text() -> Result<()> {
-        let events =
-            tokio::time::timeout(Duration::from_secs(8), fail_mid_reply(false, false)).await??;
-        assert_eq!(events, [RoutedText::Text("Hola 🌙".into())]);
+    async fn direct_provider_also_emits_before_the_response_finishes() -> Result<()> {
+        use tokio::{
+            io::{AsyncReadExt, AsyncWriteExt},
+            net::TcpListener,
+        };
+        let listener = TcpListener::bind("127.0.0.1:0").await?;
+        let client = ApiProvider {
+            name: "Ollama".into(),
+            base_url: format!("http://{}", listener.local_addr()?),
+            api_key: String::new(),
+            format: "ollama".into(),
+        };
+        let (seen, gate) = tokio::sync::oneshot::channel();
+        let server = tokio::spawn(async move {
+            let (mut socket, _) = listener.accept().await?;
+            let mut request = Vec::new();
+            loop {
+                ensure!(socket.read_buf(&mut request).await? > 0);
+                if let Some((_, body)) = std::str::from_utf8(&request)
+                    .ok()
+                    .and_then(|s| s.split_once("\r\n\r\n"))
+                {
+                    if let Ok(data) = serde_json::from_str::<serde_json::Value>(body) {
+                        assert_eq!(data["stream"], true);
+                        break;
+                    }
+                }
+            }
+            socket.write_all(b"HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nConnection: close\r\n\r\ndata: {\"choices\":[{\"delta\":{\"content\":\"first\"}}]}\n\n").await?;
+            gate.await?;
+            socket.write_all(b"data: {\"choices\":[{\"delta\":{\"content\":\" second\"},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n").await?;
+            Ok::<_, anyhow::Error>(())
+        });
+        let mut notify = Some(seen);
+        let mut events = vec![];
+        let request = Request {
+            model: "local",
+            system: "",
+            prompt: "hi",
+            tools: &[],
+            history: &[],
+            input_limit: 1024,
+        };
+        let gateway = Gateway::new()?;
+        let cfg = Config::default();
+        let (_, _, answer) = tokio::time::timeout(
+            Duration::from_secs(8),
+            gateway.routed(&cfg, client, request, |event| {
+                if let Some(sender) = notify.take() {
+                    let _ = sender.send(());
+                }
+                events.push(event);
+                Ok(())
+            }),
+        )
+        .await??;
+        server.await??;
+        assert_eq!(answer.text, "first second");
+        assert_eq!(
+            events,
+            [
+                RoutedText::Text("first".into()),
+                RoutedText::Text(" second".into())
+            ]
+        );
         Ok(())
     }
     #[tokio::test]
     async fn exhausted_pool_discards_every_draft() -> Result<()> {
-        let events =
-            tokio::time::timeout(Duration::from_secs(8), fail_mid_reply(true, true)).await??;
+        let events = tokio::time::timeout(Duration::from_secs(8), fail_mid_reply(true)).await??;
         assert_eq!(events.last(), Some(&RoutedText::Discard));
         assert!(!events.iter().any(|e| matches!(e, RoutedText::Text(_))));
         Ok(())

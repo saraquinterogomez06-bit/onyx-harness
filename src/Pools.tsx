@@ -9,7 +9,7 @@ type Model = { model_id:string; display_name:string; recommended_role:string; co
 type Source = { id:string; name:string; badge:string; rpm_hint?:number; rpd_hint?:number; models:Model[] }
 type Key = { id:string; provider_id:string; label:string }
 type Member = { id:string; provider_id:string; key_id:string; model_id:string; priority:number; enabled:boolean }
-type Pool = { name:string; strategy:string; live_stream:boolean; members:Member[] }
+type Pool = { name:string; strategy:string; members:Member[] }
 type Health = { state:string; until_epoch_ms:number; reason:string }
 type Snapshot = { pool:string; current:string; health:Record<string,Health>; stats?:Record<string,{requests:number;cooldowns:number;lat_ms:number}> }
 export type PoolSettings = { free_providers:Source[];catalog:{keys:Key[];pools:Pool[]};pool_status:Snapshot }
@@ -126,7 +126,7 @@ function Builder({cfg,save}:{cfg:Config;save:Save}){
       <button className="secondary shrink-0" onClick={()=>{
         if(!cfg.pro){warn('OnyxHarness Pro permite crear pools ilimitados y consultar la telemetría de cada miembro.');return}
         const name=prompt('Nombre del pool')?.trim()
-        if(name){void saveAll([...pools,{name,strategy:'Cascade',live_stream:true,members:[]}]);choose(name)}
+        if(name){void saveAll([...pools,{name,strategy:'Cascade',members:[]}]);choose(name)}
       }}><Plus size={14}/> Nuevo Pool</button>
       {pool!==pools[0]&&<button title="Eliminar pool" disabled={cfg.roles.includes(pool.name)} onClick={()=>{if(confirm('¿Eliminar '+pool.name+'?'))void saveAll(pools.filter(p=>p!==pool))}}><Trash2 size={15}/></button>}
     </div>
@@ -137,19 +137,6 @@ function Builder({cfg,save}:{cfg:Config;save:Save}){
       </select>
       <button className="primary shrink-0" disabled={!pool.members.some(m=>m.enabled)} onClick={()=>save('select_provider',{name:pool.name})}>Usar en ambos roles</button>
     </div>
-    <label className="delivery-mode">
-      <span>Entrega de la respuesta</span>
-      <select value={pool.live_stream?'live':'complete'} onChange={event=>{
-        const live_stream=event.target.value==='live'
-        void saveAll(pools.map(p=>p.name===pool.name?{...p,live_stream}:p))
-      }}>
-        <option value="live">Streaming en tiempo real</option>
-        <option value="complete">Respuesta completa</option>
-      </select>
-      <small>{pool.live_stream
-        ? 'El texto se muestra al llegar. Si cambia el proveedor, se corrige solo el borrador de la respuesta actual.'
-        : 'El texto se muestra cuando un proveedor termina correctamente.'}</small>
-    </label>
     {notice&&<div className="upgrade">{notice}</div>}
     <div className="pool-order">
     {pool.members.map((m,i)=>{
