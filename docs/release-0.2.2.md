@@ -4,7 +4,7 @@
 
 OnyxHarness and FreeLLMAPI are independent projects.
 
-![OnyxHarness v0.2.2 - Always-on streaming](assets/update-0.2.2.gif)
+![OnyxHarness v0.2.2 - Free Pool switches models at quota limits. FreeLLMAPI is still available via localhost.](assets/update-0.2.2.gif)
 
 ## New in v0.2.2
 

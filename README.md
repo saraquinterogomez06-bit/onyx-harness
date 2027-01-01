@@ -6,7 +6,7 @@
 
 OnyxHarness and FreeLLMAPI are independent projects.
 
-![OnyxHarness v0.2.2 - Always-on streaming](docs/assets/update-0.2.2.gif)
+![OnyxHarness v0.2.2 - Free Pool switches models at quota limits. FreeLLMAPI is still available via localhost.](docs/assets/update-0.2.2.gif)
 
 Explore a repository, review a patch, and check the result in a browser alongside your chat. OnyxHarness runs its coding engine locally in Rust and gives you control over which models read the project and which model writes the changes.
 
