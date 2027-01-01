@@ -186,8 +186,8 @@ impl<'a> HarnessEngine<'a> {
             gateway.attach_view(self.screenshot.take().context("Falta la captura")?);
             visual_gateway = Some(gateway);
         }
-        let answer = visual_gateway.as_ref().unwrap_or(&self.gateway)
-            .stream(&provider, req, |s| {
+        let (provider,model,answer) = visual_gateway.as_ref().unwrap_or(&self.gateway)
+            .routed(self.cfg, provider, req, |s| {
                 std::future::ready(if visible {
                     self.emit(HarnessEvent::Text(s))
                 } else {
@@ -295,6 +295,18 @@ impl<'a> HarnessEngine<'a> {
 
     async fn authorize_model(&self, provider: &crate::config::ApiProvider, model: &str) -> Result<()> {
         if !self.cfg.ask_approval { return Ok(()); }
+        if let Some(pool)=self.cfg.pool(&provider.name){
+            for member in pool.members.iter().filter(|m|m.enabled){
+                if let Ok(source)=member.source(self.cfg){
+                    self.approve_endpoint(&source,&member.model_id).await?;
+                }
+            }
+            return Ok(())
+        }
+        self.approve_endpoint(provider,model).await
+    }
+
+    async fn approve_endpoint(&self,provider:&crate::config::ApiProvider,model:&str)->Result<()> {
         let url = reqwest::Url::parse(&provider.base_url)?;
         if !matches!(url.host_str(), Some("localhost" | "127.0.0.1" | "[::1]")) {
             crate::ext::confirm(&self.events, format!(

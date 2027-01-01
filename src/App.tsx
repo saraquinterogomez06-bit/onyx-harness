@@ -15,6 +15,7 @@ import {
   type AgentPrompt, type HarnessEvent, type Question, type Summary, type Turn,
 } from './bridge'
 import { ChangedFiles, ExportChat, needsProvider, QuickStart } from './ChatTools'
+import { PoolPill } from './Pools'
 import { Composer, Sidebar, Welcome } from './Workspace'
 import { Modal, QuickSetup, Preferences, ProjectPicker, SecurityDialog } from './Panels'
 import { ResponseCard } from './Conversation'
@@ -357,7 +358,7 @@ export default function App() {
       const config = await rpc<Config>(command, args)
       setConfig(config)
       if (config.warning) setError(config.warning)
-      if (command === 'set_approval_mode') return
+      if (['set_approval_mode','save_provider_pools','save_free_provider_key','delete_free_provider_key'].includes(command)) return
       if (config.stage === 'connect' && command === 'accept_eula' && needsProvider(config) && !config.warning) {
         dismiss()
         return
@@ -545,6 +546,7 @@ export default function App() {
           {split && !web.collapsed && web.tab !== 'chat' && <Inspector output={output} filter={web.fileFilter} setFilter={web.setFileFilter} tab={web.tab} turns={turns} busy={blocked}
             workspace={cfg?.workspace} undo={id => run('/undo ' + id)}/>}
           <div className="chat-pane" hidden={split && (web.collapsed || web.tab !== 'chat')}>
+          {cfg?.catalog && <PoolPill cfg={cfg}/>}
           <div className="viewport" ref={viewport} onScroll={e => {
             const el = e.currentTarget
             if (!el.clientHeight) return
@@ -576,7 +578,7 @@ export default function App() {
             attach={block=>setDraft(old=>old+(old ? '\n\n' : '')+block+'\n')}/>}
           {cfg?.stage==='workspace' && <ChatActions busy={blocked}
             restore={ids=>void run('/undo ' + ids[0] + ':' + ids[ids.length-1],undefined,ids)} report={setError}/>}
-          <Composer profile={profile} setProfile={switchProfile} report={setError} run={run} cfg={cfg} busy={blocked} setApproval={ask => save('set_approval_mode', { ask })} draft={draft} change={setDraft}
+          <Composer pickPool={name=>save('select_provider',{name})} profile={profile} setProfile={switchProfile} report={setError} run={run} cfg={cfg} busy={blocked} setApproval={ask => save('set_approval_mode', { ask })} draft={draft} change={setDraft}
             folder={choose} narrow={!sidebar && !split} expand={() => foldSidebar(undefined)}/>
           </div>
           {split && !web.collapsed && web.tab !== 'chat' && error && <button className="problem mx-auto" onClick={() => setError('')}>{ui(error)} ×</button>}
@@ -590,7 +592,7 @@ export default function App() {
     </div>
     {panel === 'skill_setup' &&
       <QuickSetup skill close={dismiss} run={run}/>}
-    {panel === 'plans' && <Modal title="OnyxHarness · 0.1.9" close={dismiss}><Plans pro={!!cfg?.pro}/></Modal>}
+    {panel === 'plans' && <Modal title="OnyxHarness · 0.2.0" close={dismiss}><Plans pro={!!cfg?.pro}/></Modal>}
     {panel === 'settings' && cfg && <Preferences manual={manual} cfg={cfg} save={save} close={dismiss}
       folder={choose} pending={pending} error={error}/>}
     {panel === 'folder' && <ProjectPicker select={path => save('set_workspace', { path })} close={dismiss} error={error}/>}

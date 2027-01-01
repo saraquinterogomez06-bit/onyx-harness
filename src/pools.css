@@ -1,0 +1,30 @@
+dialog:has(.pool-panel){width:min(900px,95vw);background:#171717;color:#ECECEC;scrollbar-gutter:stable}
+.pool-panel{font-size:13px;min-height:48vh}
+.pool-panel nav{display:flex;gap:6px;border-bottom:1px solid #353535}
+.pool-panel nav button{padding:10px 12px;color:#aaa;border-bottom:2px solid transparent}
+.pool-panel nav button[aria-pressed=true]{color:#7AA2F7;border-color:#7AA2F7}
+.pool-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,315px),1fr));gap:14px}
+.pool-grid article{display:flex;flex-direction:column;gap:10px;background:#212121;border:1px solid #353535;padding:18px;border-radius:15px;min-width:0}
+.pool-grid article:hover{border-color:#505050}
+.pool-panel .link,.pool-panel .secondary,.pool-panel .primary{display:inline-flex;align-items:center;justify-content:center;gap:6px;font-size:12px}
+.pool-panel .primary{background:#7AA2F7;color:#171717;font-weight:700}
+.pool-panel small{display:block;color:#bdbdbd;font-size:12px;overflow-wrap:anywhere}
+.pool-panel .link,.pool-panel .badge,.pool-panel .upgrade{color:#7AA2F7}
+.pool-panel .upgrade{background:#7AA2F710;border:1px solid #7AA2F740;padding:12px;border-radius:10px}
+.pool-panel .ok{color:#9ECE6A}
+.pool-panel .fail{color:#F7768E}
+.pool-panel button:disabled{opacity:.42}
+.pool-panel input,.pool-panel select{min-width:0;background:#171717;color:#ECECEC;font-size:13px;line-height:18px}
+.pool-panel input:focus,.pool-panel select:focus{outline:1px solid #7AA2F7}
+.pool-panel input[type=checkbox]{width:15px;height:15px;accent-color:#7AA2F7;flex-shrink:0}
+.pool-panel .candidate,.pool-row{display:flex;align-items:center;gap:10px;color:#ececec;overflow-wrap:anywhere}
+.pool-panel .candidate{cursor:pointer;font-weight:500}
+.pool-order{background:#212121;border-radius:12px}
+.pool-row{padding:13px 15px}
+.pool-row+.pool-row{border-top:1px solid #383838}
+.pool-row button:hover,.pool-grid button:hover{filter:brightness(1.17)}
+.pool-pill{display:flex;align-items:center;gap:6px;background:#212121;border:1px solid #353535;color:#ECECEC;max-width:92%;border-radius:24px;padding:5px 12px;font-size:12px;margin:6px auto 0}
+.pool-pill svg,.quick-pool{color:#7AA2F7}
+.pool-pill b{color:#9ECE6A;white-space:nowrap;font-weight:500}
+.quick-pool{max-width:130px;background:#212121;border-radius:8px;font-size:12px;padding:5px}
+@media(max-width:620px){.pool-row{flex-wrap:wrap}.pool-panel>.row{flex-wrap:wrap}.pool-panel>.row input{flex:1}.quick-pool{max-width:78px}}

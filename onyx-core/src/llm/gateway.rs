@@ -24,6 +24,22 @@ impl Gateway {
         ))
     }
 
+    pub(crate) fn size(&self,req:&Request<'_>)->Result<usize>{
+        let body=serde_json::to_string(&payload("openai",req))?;
+        Ok(crate::harness::context_manager::tokens(&body)+if self.1.is_some(){2048}else{0})
+    }
+
+    pub async fn routed<F: std::future::Future<Output = Result<()>>>(
+        &self, cfg:&crate::config::Config, provider:ApiProvider, req:Request<'_>, emit:impl FnMut(String)->F,
+    )->Result<(ApiProvider,String,Answer)>{
+        if let Some(pool)=cfg.pool(&provider.name){
+            return pool.stream(cfg,self,req,emit).await
+        }
+        let model=req.model.to_owned();
+        let answer=self.stream(&provider,req,emit).await?;
+        Ok((provider,model,answer))
+    }
+
     pub async fn stream<F: std::future::Future<Output = Result<()>>>(
         &self,
         provider: &ApiProvider,
@@ -45,7 +61,7 @@ impl Gateway {
         let format = provider.format.as_str();
         let model = request.model.trim_start_matches("models/");
         ensure!(!model.is_empty(), "Falta el modelo");
-        let api = if base.ends_with("/v1") || base.ends_with("/beta") || base.ends_with("/v1beta") {
+        let api = if base.ends_with("/inference") || base.ends_with("/compatibility") || base.ends_with("/v1") || base.ends_with("/beta") || base.ends_with("/v1beta") {
             base.to_string()
         } else {
             format!("{base}/v1")
@@ -88,6 +104,9 @@ impl Gateway {
             _ => bail!("Formato de API desconocido"),
         };
         let mut data = payload(format, &request);
+        if base.contains("api.mistral.ai/") || base.contains("integrate.api.nvidia.com/") || base.contains("api.cerebras.ai/"){
+            data.as_object_mut().unwrap().remove("stream_options");
+        }
         let body = serde_json::to_string(&data)?;
         let image_budget = if self.1.is_some() { 2048 } else { 0 };
         ensure!(
@@ -109,12 +128,21 @@ impl Gateway {
             .header("content-type", "application/json")
             .body(body)
             .send()
-            .await?
-            .error_for_status()?;
+            .await?;
+        if !response.status().is_success() {
+            use crate::provider_pool::{HttpFailure,retry_ms};
+            let code=response.status().as_u16();
+            let retry=["retry-after","x-ratelimit-reset-requests","x-ratelimit-reset"]
+                .iter().find_map(|h|retry_ms(response.headers().get(*h)?.to_str().ok()?));
+            let message=if code==429 {response.text().await.unwrap_or_default().to_lowercase()}else{String::new()};
+            let daily=["daily","per day","per_day","perday","rpd","tpd","/day","per-day"].iter().any(|k|message.contains(k));
+            return Err(HttpFailure(code,retry,daily).into())
+        }
         let mut events = response.bytes_stream().eventsource();
         let mut decoder = Decoder::default();
         while let Some(event) = events.next().await {
-            let data = event?.data;
+            let event=event?;
+            let data=event.data;
             if data.trim() == "[DONE]" {
                 decoder.done = true;
                 break;
@@ -123,10 +151,14 @@ impl Gateway {
                 continue;
             }
             let v: Value = serde_json::from_str(&data).context("Evento SSE inválido")?;
-            ensure!(
-                v.get("error").is_none(),
-                "El proveedor devolvió un error de streaming"
-            );
+            if let Some(error)=v.get("error").filter(|e| !e.is_null()){
+                let code=error["code"].as_u64().or_else(||error["status"].as_u64()).unwrap_or_else(||match error["type"].as_str(){
+                    Some("rate_limit_error")=>429,Some("authentication_error")=>401,Some("permission_error")=>403,_=>500
+                });
+                let msg=error.to_string().to_lowercase();
+                let daily=["daily","per day","per_day","perday","rpd","tpd","/day","per-day"].iter().any(|k|msg.contains(k));
+                return Err(crate::provider_pool::HttpFailure(code as u16,None,daily).into())
+            }
             let offset = decoder.answer.text.len();
             match format {
                 "openai" if responses => decoder.responses(&v)?,
@@ -189,30 +221,33 @@ fn payload(format: &str, r: &Request<'_>) -> Value {
     if !r.system.is_empty() && !gemini && !anthropic {
         messages.insert(0, json!({"role":"system","content":r.system}));
     }
-    for exchange in r.history {
+    for (turn,exchange) in r.history.iter().enumerate() {
         let answer = &exchange.answer;
         let mut calls = Vec::new();
         let mut results = Vec::new();
         if anthropic && !answer.text.is_empty() {
             calls.push(json!({"type":"text","text":answer.text}));
         }
-        for (c, result) in answer.calls.iter().zip(&exchange.results) {
+        if gemini && answer.parts.is_empty() && !answer.text.is_empty(){calls.push(json!({"text":answer.text}));}
+        for (index,(c, result)) in answer.calls.iter().zip(&exchange.results).enumerate() {
+            let id=if c.id.is_empty(){format!("call_{turn}_{index}")}else{c.id.clone()};
             if gemini {
+                if answer.parts.is_empty(){calls.push(json!({"functionCall":{"id":id,"name":c.name,"args":c.arguments}}));}
                 let mut response = json!({"name":c.name,"response":{"result":result}});
-                if !c.id.is_empty() {
-                    response["id"] = json!(c.id);
+                if !c.id.is_empty() || answer.parts.is_empty() {
+                    response["id"] = json!(id);
                 }
                 results.push(json!({"functionResponse":response}));
             } else if anthropic {
-                calls.push(json!({"type":"tool_use","id":c.id,"name":c.name,"input":c.arguments}));
-                results.push(json!({"type":"tool_result","tool_use_id":c.id,"content":result}));
+                calls.push(json!({"type":"tool_use","id":id,"name":c.name,"input":c.arguments}));
+                results.push(json!({"type":"tool_result","tool_use_id":id,"content":result}));
             } else {
-                calls.push(json!({"type":"function","id":c.id,"function":{"name":c.name,"arguments":c.arguments.to_string()}}));
-                results.push(json!({"role":"tool","tool_call_id":c.id,"content":result}));
+                calls.push(json!({"type":"function","id":id,"function":{"name":c.name,"arguments":c.arguments.to_string()}}));
+                results.push(json!({"role":"tool","tool_call_id":id,"content":result}));
             }
         }
         if gemini {
-            messages.push(json!({"role":"model","parts":answer.parts}));
+            messages.push(json!({"role":"model","parts":if answer.parts.is_empty(){&calls}else{&answer.parts}}));
             messages.push(json!({"role":"user","parts":results}));
         } else if anthropic {
             messages.push(json!({"role":"assistant","content":calls}));

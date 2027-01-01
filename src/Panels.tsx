@@ -1,3 +1,4 @@
+import { Pools } from './Pools'
 import { Plans } from './Directory'
 import { ui, useLanguage, changeLanguage } from './i18n'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
@@ -108,7 +109,7 @@ function Roles({ cfg, save, preferred }: { cfg: Config; save: Save; preferred: s
   const [revision, refresh] = useState(0)
   const [approved, allow] = useState<string[]>([])
   const selected = [...new Set(values.map(row => row.provider).filter(Boolean))]
-  const allowed = selected.filter(name => !cfg.ask_approval || approved.includes(name))
+  const allowed = selected.filter(name => !cfg.ask_approval || cfg.catalog?.pools.some(p=>p.name===name) || approved.includes(name))
   const key = JSON.stringify(allowed)
   const pending = useRef(new Map<string,Promise<string[]>>())
   useEffect(() => {
@@ -183,7 +184,7 @@ function Roles({ cfg, save, preferred }: { cfg: Config; save: Save; preferred: s
               change(i,{ provider:e.target.value, model:'' })
               setManual(prev => prev.map((m,j) => i === j ? false : m))
             }}>
-              {available.map(p => <option key={p.name} value={p.name}>{p.name}</option>)}
+              {available.map(p => <option key={p.name} value={p.name}>{p.format==='pool'?'⚡ ':''}{p.name}</option>)}
             </select>
           </label>
           <label>{ui("Modelo")}
@@ -196,10 +197,10 @@ function Roles({ cfg, save, preferred }: { cfg: Config; save: Save; preferred: s
               </select>}
           </label>
         </div>
-        <button type="button" className="model-manual" onClick={() => {
+        {available.find(p=>p.name===provider)?.format!=='pool'&&<button type="button" className="model-manual"  onClick={() => {
           setManual(prev => prev.map((m,j) => i === j ? !m : m))
           if (manual[i] && !state?.list?.includes(model)) change(i, {model:state?.list?.[0] ?? ''})
-        }}>{manual[i] ? ui("Volver al desplegable") : ui("Introducir ID manualmente")}</button>
+        }}>{manual[i] ? ui("Volver al desplegable") : ui("Introducir ID manualmente")}</button>}
       </section>
     })}
     <button className="primary" disabled={!complete}>{ui("Guardar modelos")}</button>
@@ -215,7 +216,7 @@ export function Preferences({ manual, cfg, save, close, folder, pending, error }
   const [failure, setFailure] = useState('')
   const { stage, providers } = cfg
   const [accounts, setAccounts] = useState<Record<string, { connected: boolean; external: boolean }>>({})
-  const manualProviders = providers.filter(p => !p.oauth)
+  const manualProviders = providers.filter(p => !p.oauth && p.format!=='pool')
   useEffect(() => {
     if (!desktop || (stage !== 'connect' && stage !== 'workspace')) return
     let current = true
@@ -266,6 +267,7 @@ export function Preferences({ manual, cfg, save, close, folder, pending, error }
           {cfg.nda_accepted && <span>{ui("Confidencialidad aceptada")}</span>}
         </div>
         {cfg.warning && <p className="problem" role="alert">{ui(cfg.warning)}</p>}
+        <Pools cfg={cfg} save={save} error={error}/>
         {['ChatGPT', 'Claude'].map(provider => {
           const status = accounts[provider]
           const active = cfg.roles[0] === provider && cfg.roles[2] === provider

@@ -66,7 +66,7 @@ impl HarnessEngine<'_> {
                 let tools = [agent::patch()];
                 let req = Request { model: &model, system, prompt: &prompt, tools: &tools,
                     history: &[], input_limit: limit };
-                let answer = gateway.stream(&provider, req, |_| std::future::ready(Ok(()))).await?;
+                let (provider,model,answer) = gateway.routed(cfg, provider, req, |_| std::future::ready(Ok(()))).await?;
                 Ok::<_, anyhow::Error>((provider, model, answer))
             }
         });

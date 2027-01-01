@@ -76,6 +76,37 @@ impl Desktop {
 }
 
 #[tauri::command]
+fn pool_status(runtime:State<'_,Arc<onyx_core::provider_pool::Runtime>>)->onyx_core::provider_pool::Snapshot{
+    runtime.snapshot(false)
+}
+
+#[tauri::command]
+fn save_provider_pools(state:State<'_,Desktop>,pools:Vec<onyx_core::provider_pool::ProviderPool>)->Response<Settings>{
+    state.acquire()?.edit_catalog(|catalog,_|{catalog.pools=pools;Ok(())}).map_err(|e|e.to_string())
+}
+
+#[tauri::command]
+fn save_free_provider_key(state:State<'_,Desktop>,provider_id:String,api_key:String,label:String)->Response<Settings>{
+    state.acquire()?.edit_catalog(|catalog,pro|catalog.add_key(provider_id,label,api_key,pro)).map_err(|e|e.to_string())
+}
+
+#[tauri::command]
+fn delete_free_provider_key(state:State<'_,Desktop>,key_id:String)->Response<Settings>{
+    state.acquire()?.edit_catalog(|catalog,_|{catalog.remove(&key_id);Ok(())}).map_err(|e|e.to_string())
+}
+
+#[tauri::command]
+fn free_signup(provider_id:String)->Response<()>{
+    let p=onyx_core::free_providers::lookup(&provider_id).map_err(|e|e.to_string())?;
+    open::that(p.signup_url).map_err(|e|e.to_string())
+}
+
+#[tauri::command]
+async fn test_free_provider_key(provider_id:String,api_key:String,model_id:String)->Response<u128>{
+    onyx_core::provider_pool::test_key(&provider_id,&api_key,&model_id).await.map_err(|e|e.to_string())
+}
+
+#[tauri::command]
 fn set_routing_profile(state: State<'_, Desktop>, profile: onyx_core::llm::router::RoutingProfile) -> Response<()> {
     state.acquire()?.set_routing_profile(profile);
     Ok(())
@@ -121,6 +152,7 @@ fn set_approval_mode(state: State<'_, Desktop>, ask: bool) -> Response<Settings>
 
 #[tauri::command]
 async fn list_models(state: State<'_, Desktop>, provider: String) -> Response<Vec<String>> {
+    if state.acquire()?.settings().catalog.pools.iter().any(|p|p.name==provider){return Ok(vec!["auto".into()])}
     let source = state.acquire()?.catalog_provider(&provider).map_err(|e| e.to_string())?;
     source.list_models().await.map_err(|e| e.to_string())
 }
@@ -394,6 +426,7 @@ fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_notification::init())
+        .manage(engine.pool_runtime())
         .manage(Desktop { engine: Arc::new(Mutex::new(engine)), dialogs: Dialogs::default(), tools: Default::default() })
         .manage(browser::Server::default())
         .manage(browser::BrowserManager::default())
@@ -409,6 +442,11 @@ fn main() {
             }
         })
         .setup(|app| {
+            use tauri::{Manager,Emitter};
+            let handle=app.handle().clone();
+            let _=app.state::<Arc<onyx_core::provider_pool::Runtime>>().notify.set(Box::new(move |snapshot|{
+                let _=handle.emit("pool-health",snapshot);
+            }));
             #[cfg(windows)]
             if std::env::args_os().any(|arg| arg == "--comprobar-vista-local") {
                 let handle = app.handle().clone();
@@ -459,6 +497,7 @@ fn desktop_commands() -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool + Send 
             send_view, demo_server, personal_trial, project_map, trial_mode,
             project_tools::find_text, project_tools::cancel_search, project_tools::auto_verify, project_tools::cancel_verify,
             terminal::open_terminal, terminal::terminal_input, terminal::resize_terminal, terminal::close_terminal,
+            pool_status, save_provider_pools, save_free_provider_key, delete_free_provider_key, free_signup, test_free_provider_key,
             workspace_files, set_routing_profile, export_chat, star_on_github,
             project_summary, get_changes, new_session, get_config, start_oauth_login, disconnect_oauth, get_auth_status, set_workspace, get_agreements, accept_eula, add_provider,
             set_api_key, remove_api_key, select_provider, set_models, list_models, set_approval_mode,

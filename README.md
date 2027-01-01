@@ -1,26 +1,32 @@
 # OnyxHarness
 
-![OnyxHarness · NEW UPDATE · v0.1.9 · Pro · Coming soon](docs/assets/update-0.1.9.gif)
+![OnyxHarness 0.2.0 · Free Providers & Pools](docs/assets/update-0.2.0.gif)
 
 Explore a repository, review a patch, and check the result in a browser alongside your chat. OnyxHarness runs its coding engine locally in Rust and gives you control over which models read the project and which model writes the changes.
 
-## New in v0.1.9
+## New in v0.2.0
 
-[Download the Windows x64 installer](https://github.com/saraquinterogomez06-bit/onyx-harness/releases/download/v0.1.9/OnyxHarness_0.1.9_x64-setup.exe) · [Release notes](docs/release-0.1.9.md) · [SHA-256 checksum](https://github.com/saraquinterogomez06-bit/onyx-harness/releases/download/v0.1.9/SHA256SUMS.txt)
+[Release notes](docs/release-0.2.0.md)
 
-**Choose from 208 skills.** Open **Explore Skills** or type `/skills`. Browse eight categories, search for a task, and select the icon to read the instructions. Click **+** to save a Markdown file in your local skills folder. A check mark confirms installation.
+[Download the Windows x64 installer](https://github.com/saraquinterogomez06-bit/onyx-harness/releases/download/v0.2.0/OnyxHarness_0.2.0_x64-setup.exe) · [SHA-256 checksum](https://github.com/saraquinterogomez06-bit/onyx-harness/releases/download/v0.2.0/SHA256SUMS.txt)
 
-![Browse the Skills gallery by category and see the install buttons on each card](docs/assets/v019-directory.png)
+**Choose a provider.** Open **Settings → Free Providers & Pools**. Search 11 providers by model or role. Follow the key link to the provider console. Select a model, enter your key and choose **Probar** to measure a short live request. Windows protects saved keys with DPAPI. For Cloudflare use `Account ID:API Token`.
 
-**Get a suggestion in chat.** Ask the agent to investigate repeated renders in a React dashboard. If a catalog skill fits, the agent can offer it in the conversation. **Install** loads the procedure for this task. **Ignore** lets the agent continue with its current tools.
+![Provider catalog with the role filter and key controls](docs/assets/v020-catalog.png)
 
-![A React review in the Windows desktop app with a skill suggestion and Install and Ignore buttons](docs/assets/v019-chat.png)
+**Build your Free Pool.** Select models under **Free Pool & Pools**. Use the arrows to set priority and the checkbox to pause a member. You can also add a model from a connected ChatGPT or Claude account or a configured Ollama instance. Choose the pool for Explorer, Architect or both. The lightning selector above the send button assigns both roles.
 
-**Restore an earlier change.** Open **Checkpoints** above the composer. Each row shows the time and the files touched. Choose a row to undo that edit and all later edits in the workspace. The engine checks for external changes before writing.
+![Three ordered providers in Free Pool](docs/assets/v020-pool.png)
 
-![Recent changes with timestamps and file names in the chat toolbar](docs/assets/v019-history.png)
+**Choose a routing strategy.** Cascade follows priority. Round Robin rotates the starting provider. Smart routing checks estimated context and tool support on each request. When an endpoint fails, the next eligible provider receives the same conversation and tool results. The chat indicator tracks the current model and available members. Pooled replies appear once an attempt finishes.
 
-**Manage your skills.** Open **Installed** to disable, reactivate or remove a procedure. Under **Create New**, you can import Markdown or turn a recent task into a reusable skill. The built-in catalog is written in Spanish.
+![Automatic selection and priority controls](docs/assets/v020-smart.png)
+
+**Control where your project goes.** Only include providers you trust with the request and its context. With approval enabled, OnyxHarness asks about remote destinations before routing. Quotas, tool support and availability vary by account. Trials may require credits and paid accounts can incur charges. [GitHub Models](https://docs.github.com/en/github-models) and [retired Groq IDs](https://console.groq.com/docs/deprecations) are marked for reference. Always check the chosen model.
+
+**Free** includes the catalog, one Free Pool, three members and one key per provider. **OnyxHarness Pro** adds multiple keys per provider, unlimited pools and members, request counts, latency and cooldown totals. The public installer is the Free build.
+
+*Screenshots show the React interface with sample accounts and routing state.*
 
 ## Free vs. Pro
 
@@ -28,6 +34,7 @@ Explore a repository, review a patch, and check the result in a browser alongsid
 
 | Feature | Free | Pro |
 | --- | --- | --- |
+| Free Providers & Pools | 1 pool, 3 members, 1 key per provider | Unlimited pools, members and stacked keys, detailed telemetry |
 | Directory, filters, manual setup, OAuth and agent suggestions | All 317 entries and unlimited suggestions | Included |
 | Skills gallery, chat suggestions and visual checkpoints | All 208 skills and recent project checkpoints | Included |
 | Active MCP servers | 3 at a time, keep additional configurations | No plan limit, subject to machine resources |

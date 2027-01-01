@@ -17,6 +17,11 @@ pub struct ApiProvider {
 #[derive(Default, Clone, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Config {
+    pub catalog: crate::provider_pool::Pools,
+    #[serde(skip)]
+    pub pool_runtime: std::sync::Arc<crate::provider_pool::Runtime>,
+    #[serde(skip)]
+    pub pool_pro: bool,
     pub ask_approval: bool,
     pub prices: std::collections::BTreeMap<String, [f64; 3]>,
     pub providers: Vec<ApiProvider>,
@@ -58,6 +63,7 @@ impl ApiProvider {
         }
         match self.api_key.strip_prefix("env:") {
             Some(var) => env::var(var).is_ok_and(|v| !v.trim().is_empty()),
+            None if self.format=="pool"=>true,
             None => !self.api_key.is_empty() || self.format == "ollama",
         }
     }
@@ -67,6 +73,7 @@ impl ApiProvider {
             return ("gpt-5.4-mini", "gpt-5.4");
         }
         match self.format.as_str() {
+            "pool" => ("auto","auto"),
             "anthropic" => ("claude-haiku-4-5", "claude-sonnet-4-5"),
             "gemini" => ("gemini-2.5-flash", "gemini-2.5-pro"),
             "ollama" => ("qwen2.5-coder:7b", "qwen2.5-coder:32b"),
@@ -151,6 +158,10 @@ impl Config {
         }
     }
 
+    pub fn resolve(&self,name:&str)->Result<ApiProvider>{
+        if self.pool(name).is_some(){self.virtual_provider(name)}else{self.provider(name).cloned()}
+    }
+
     pub fn provider(&self, name: &str) -> Result<&ApiProvider> {
         self.providers
             .iter()
@@ -160,7 +171,7 @@ impl Config {
 
     pub fn add(&mut self, p: ApiProvider) -> Result<()> {
         ensure!(
-            !p.name.is_empty() && self.provider(&p.name).is_err(),
+            !p.name.is_empty() && !self.catalog.pools.iter().any(|pool|pool.name.eq_ignore_ascii_case(&p.name)) && self.provider(&p.name).is_err(),
             "Usa un nombre nuevo"
         );
         let url = reqwest::Url::parse(&p.base_url).context("Revisa la URL")?;
@@ -195,8 +206,8 @@ impl Config {
         fast: &str,
         strong: &str,
     ) -> Result<()> {
-        let a = self.provider(explorer)?;
-        let b = self.provider(architect)?;
+        let a = self.resolve(explorer)?;
+        let b = self.resolve(architect)?;
         ensure!(
             a.available() && b.available(),
             "Falta una clave. Revisa las variables de entorno"
@@ -213,7 +224,7 @@ impl Config {
     }
 
     pub fn select(&mut self, name: &str) -> Result<()> {
-        let (fast, strong) = self.provider(name)?.defaults();
+        let (fast, strong) = self.resolve(name)?.defaults();
         self.assign(name, name, fast, strong)
     }
 

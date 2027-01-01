@@ -9,7 +9,7 @@ export function needsProvider(config: Config) {
   return !config.providers.some(provider => {
     if (!provider.available) return false
     const assigned = config.roles[0] === provider.name || config.roles[2] === provider.name
-    return provider.oauth || provider.has_key || (provider.format === 'ollama' && assigned)
+    return (provider.format === "pool" && assigned) || provider.oauth || provider.has_key || (provider.format === 'ollama' && assigned)
   })
 }
 

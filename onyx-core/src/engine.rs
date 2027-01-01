@@ -65,6 +65,9 @@ pub struct ProviderInfo {
 
 #[derive(serde::Serialize)]
 pub struct Settings {
+    pub catalog:crate::provider_pool::Pools,
+    pub free_providers:&'static [crate::free_providers::Provider],
+    pub pool_status:crate::provider_pool::Snapshot,
     pub ask_approval: bool,
     stage: Stage,
     workspace: PathBuf,
@@ -117,6 +120,7 @@ impl Engine {
             action: None,
         };
         engine.refresh();
+        engine.cfg.pool_pro=engine.active_license().is_some();
         Ok(engine)
     }
 
@@ -224,20 +228,56 @@ impl Engine {
         Ok(())
     }
 
+    pub fn pool_runtime(&self)->std::sync::Arc<crate::provider_pool::Runtime>{
+        self.cfg.pool_runtime.clone()
+    }
+
+    pub fn edit_catalog(&mut self,change:impl FnOnce(&mut crate::provider_pool::Pools,bool)->Result<()>)->Result<Settings>{
+        ensure!(matches!(self.stage(),Stage::Connect|Stage::Workspace),"Completa los acuerdos primero");
+        let mut next=self.cfg.clone();
+        let pro=self.active_license().is_some();
+        change(&mut next.catalog,pro)?;
+        next.catalog.validate(pro)?;
+        for active in [&self.cfg.explorer_provider,&self.cfg.architect_provider] {
+            if self.cfg.pool(active).is_some(){
+                ensure!(next.virtual_provider(active).is_ok(),"Cambia el proveedor del rol antes de desactivar su último miembro");
+            }
+        }
+        for pool in &next.catalog.pools{
+            ensure!(next.provider(&pool.name).is_err(),"Este nombre ya pertenece a un proveedor");
+            for member in &pool.members {
+                if member.key_id.is_empty(){member.source(&next)?;}
+            }
+        }
+        next.store(&self.dir)?;
+        self.cfg=next;
+        Ok(self.settings())
+    }
+
     pub fn settings(&self) -> Settings {
         let cfg = &self.cfg;
-        Settings {
-            ask_approval: cfg.ask_approval,
-            stage: self.stage(),
-            workspace: self.root.clone(),
-            providers: cfg.providers.iter().map(|p| ProviderInfo {
+        let pro=self.active_license().is_some();
+        let mut catalog=cfg.catalog.clone();
+        for key in &mut catalog.keys{key.secret.clear()}
+        let mut providers=cfg.catalog.pools.iter().map(|pool|ProviderInfo{
+            name:pool.name.clone(),format:"pool".into(),base_url:"".into(),
+            available:cfg.virtual_provider(&pool.name).is_ok(),has_key:false,oauth:false
+        }).collect::<Vec<_>>();
+        providers.extend(cfg.providers.iter().map(|p| ProviderInfo {
                 name: p.name.clone(),
                 base_url: p.base_url.clone(),
                 format: p.format.clone(),
                 available: p.available(),
                 has_key: !p.api_key.is_empty() && !crate::oauth_login::managed(p),
                 oauth: crate::oauth_login::managed(p),
-            }).collect(),
+            }));
+        Settings {
+            catalog,providers,free_providers:crate::free_providers::CATALOG,
+            pool_status:cfg.pool_runtime.snapshot(pro),
+            ask_approval: cfg.ask_approval,
+            stage: self.stage(),
+            workspace: self.root.clone(),
+
             roles: self.roles(),
             eula_accepted: self.legal.accepted(false),
             nda_accepted: self.legal.pro_nda_accepted && self.legal.accepted(true),
@@ -263,7 +303,7 @@ impl Engine {
     pub fn set_workspace(&mut self, path: &Path) -> Result<()> {
         ensure!(path.is_absolute() && path.is_dir(), "Elige una carpeta absoluta existente");
         let root = path.canonicalize()?;
-        ensure!(root.parent().is_some(), "Elige un proyecto, no la raíz del disco");
+        ensure!(root.parent().is_some(), "Elige un proyecto, no la raÃ­z del disco");
         if root != self.root {
             self.memory.clear();
             self.extensions = Default::default();
@@ -296,14 +336,15 @@ impl Engine {
         self.router.turn = Default::default();
         self.legal = Legal::load(&self.dir)?;
         self.refresh();
+        self.cfg.pool_pro=self.active_license().is_some();
         if self.warning.as_deref() == Some(crate::pro::runtime::EXPIRED) && input.split_whitespace().next() == Some("/swarm") {
             anyhow::bail!("{}", crate::pro::runtime::EXPIRED);
         }
-        ensure!(self.stage() == Stage::Workspace, "Completa la configuración y los acuerdos pendientes");
+        ensure!(self.stage() == Stage::Workspace, "Completa la configuraciÃ³n y los acuerdos pendientes");
         let input = input.trim();
         ensure!(!input.is_empty(), "Escribe un mensaje");
         if let Some(id) = input.strip_prefix("/undo ") {
-            ensure!(id.split(':').count() <= 2 && id.split(':').all(|oid| oid.len()==40 && oid.bytes().all(|b| b.is_ascii_hexdigit())), "Identificador inválido");
+            ensure!(id.split(':').count() <= 2 && id.split(':').all(|oid| oid.len()==40 && oid.bytes().all(|b| b.is_ascii_hexdigit())), "Identificador invÃ¡lido");
         }
         if matches!(input, "/undo" | "/map" | "/cost") || input.starts_with("/undo ") {
             if input.starts_with("/undo") && self.cfg.ask_approval {
@@ -311,7 +352,7 @@ impl Engine {
             }
             self.update(Command::Submit(input.to_owned()))?;
             if let Some(Action::Reply(_, text)) = self.action.take() {
-                events.send(HarnessEvent::Text(text)).map_err(|_| anyhow::anyhow!("Sesión cerrada"))?;
+                events.send(HarnessEvent::Text(text)).map_err(|_| anyhow::anyhow!("SesiÃ³n cerrada"))?;
             }
             return Ok(());
         }
@@ -370,7 +411,7 @@ impl Engine {
                 paths.iter().all(|p| turn.modified.keys().any(|k| Path::new(k) == p)));
             let rule = memory::undo_rule(last.map(|turn| turn.goal.as_str()));
             if let Err(e) = memory::save(&self.dir, &root, &paths, &rule) {
-                self.warning = Some(format!("No se guardó la regla: {e}"));
+                self.warning = Some(format!("No se guardÃ³ la regla: {e}"));
             }
         }
         self.memory.clear();
@@ -384,6 +425,7 @@ impl Engine {
         let tour = self.stage() == Stage::Connect
             && matches!(command, Command::Select(_) | Command::Add(_) | Command::OAuth(_));
         let mut next = self.cfg.clone();
+        next.pool_pro=self.active_license().is_some();
         let mut activate = false;
         match (self.stage(), command) {
             (Stage::License, Command::Accept) => return self.legal.accept(&self.dir, None),
@@ -392,11 +434,11 @@ impl Engine {
                 return Ok(());
             }
             (Stage::Nda, Command::Confirm(input)) => {
-                let pending = self.pending.as_ref().context("Elige el módulo")?;
+                let pending = self.pending.as_ref().context("Elige el mÃ³dulo")?;
                 let bundle = Bundle::open(&pending.path)?;
                 ensure!(
                     bundle.hash == pending.hash,
-                    "El archivo cambió. Cancela y elígelo de nuevo"
+                    "El archivo cambiÃ³. Cancela y elÃ­gelo de nuevo"
                 );
                 self.legal.accept(&self.dir, Some(&input))?;
                 next.pro_bundle = Some(bundle.persist(&self.dir)?);
@@ -429,7 +471,7 @@ impl Engine {
                 let provider = next.providers.iter_mut()
                     .find(|p| p.name.eq_ignore_ascii_case(&name))
                     .context("Proveedor desconocido")?;
-                ensure!(!crate::oauth_login::managed(provider), "Desconecta OAuth desde Configuración");
+                ensure!(!crate::oauth_login::managed(provider), "Desconecta OAuth desde ConfiguraciÃ³n");
                 provider.api_key = key;
             }
             (Stage::Tour, Command::Finish) => {
@@ -441,7 +483,7 @@ impl Engine {
                 )?;
                 next.tour_complete = true;
             }
-            _ => anyhow::bail!("Acción no disponible"),
+            _ => anyhow::bail!("AcciÃ³n no disponible"),
         }
         next.store(&self.dir)?;
         self.cfg = next;
@@ -500,7 +542,7 @@ pub fn run(dir: PathBuf, mut commands: Receiver<Command>, events: Sender<Result<
                     view.action = Some(Action::Start(display.into(), receiver));
                     events
                         .blocking_send(Ok(view))
-                        .map_err(|_| anyhow::anyhow!("Sesión cerrada"))?;
+                        .map_err(|_| anyhow::anyhow!("SesiÃ³n cerrada"))?;
                     runtime.as_ref().context("Falta el runtime")?
                         .block_on(engine.execute(input, progress))
                 })();
@@ -562,7 +604,7 @@ mod tests {
             api_key: "test".into(),
             format: "openai".into(),
         }))?;
-        let roles = ["Local", "rápido", "Otro", "potente"].map(String::from);
+        let roles = ["Local", "rÃ¡pido", "Otro", "potente"].map(String::from);
         engine.update(Command::Models(roles.clone()))?;
         assert_eq!(Engine::load(dir.path().into())?.view().roles, roles);
         let path = dir.path().join("legal.json");

@@ -51,7 +51,7 @@ export function Sidebar({ moveTab, visible, cfg, turns, chats, current, run, cho
   }, [])
   return <aside hidden={!visible} aria-label={ui("Barra lateral")}>
     <button className="brand row" onClick={reveal}><Mark size={21}/>OnyxHarness
-      <small>v0.1.9</small>
+      <small>v0.2.0</small>
     </button>
     <button className="project row" onClick={choose} disabled={busy} title={cfg?.workspace || ui("Elegir carpeta")}>
       <FolderOpen className="text-onyx" size={19}/>
@@ -134,7 +134,8 @@ export function Welcome({ run, summary, busy, loading }: {
   </div>
 }
 
-export function Composer({ profile, setProfile, report, run, cfg, busy, setApproval, folder, draft, change, narrow, expand }: {
+export function Composer({ pickPool, profile, setProfile, report, run, cfg, busy, setApproval, folder, draft, change, narrow, expand }: {
+  pickPool:(name:string)=>Promise<void>
   profile: string; setProfile: (value: string) => void; report: (error: string) => void
   setApproval: (ask: boolean) => Promise<void>
   run: Run; cfg?: Config; busy: boolean; folder: () => void; draft: string
@@ -247,8 +248,15 @@ export function Composer({ profile, setProfile, report, run, cfg, busy, setAppro
           dismiss(menu); setMenu(!menu); setPosition(0); box.current?.focus()
         }} disabled={busy}><Slash/></button>
         <div className="divider"/>
+        {cfg?.catalog?.pools.some(p=>p.members.some(m=>m.enabled)) &&
+          <select className="quick-pool" title="Seleccionar pool para ambos roles" aria-label="Pool rápido" disabled={busy}
+            value={cfg.roles[0]===cfg.roles[2] && cfg.catalog.pools.some(p=>p.name===cfg.roles[0])?cfg.roles[0]:''}
+            onChange={event=>void pickPool(event.target.value)}>
+            <option value="" disabled>⚡ Pools</option>
+            {cfg.catalog.pools.map(p=><option key={p.name} value={p.name} disabled={!p.members.some(m=>m.enabled)}>⚡ {p.name}</option>)}
+          </select>}
         <button className="model row gap-2 min-w-0" disabled={busy} onClick={() => run('/settings')} title={ui("Configurar modelos")}>
-          <Sparkles size={15}/><span className="truncate">{cfg?.roles[3] || ui("Elegir modelo")}</span><ChevronDown size={14}/>
+          <Sparkles size={15}/><span className="truncate">{(cfg?.roles[3]==="auto"?cfg.roles[2]:cfg?.roles[3]) || ui("Elegir modelo")}</span><ChevronDown size={14}/>
         </button>
         <div className="flex-1"/>
         <label className="approval-selector" title={cfg?.ask_approval

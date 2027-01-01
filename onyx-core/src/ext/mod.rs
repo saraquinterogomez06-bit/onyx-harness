@@ -1,5 +1,5 @@
 pub mod directory;
-mod vault;
+pub(crate) mod vault;
 pub mod install;
 pub mod mcp;
 pub mod skills;

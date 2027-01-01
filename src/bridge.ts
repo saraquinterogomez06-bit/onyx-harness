@@ -11,7 +11,7 @@ export type Provider = {
   base_url: string
 }
 
-export type Config = {
+export type Config = import('./Pools').PoolSettings & {
   ask_approval?: boolean
   stage: 'license' | 'connect' | 'workspace' | 'nda' | 'tour'
   workspace: string

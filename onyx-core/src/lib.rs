@@ -1,6 +1,8 @@
 //! Shared execution engine for the terminal and desktop clients.
 mod agent;
 pub mod config;
+pub mod free_providers;
+pub mod provider_pool;
 pub mod oauth_login;
 pub mod context;
 pub mod dispatch;

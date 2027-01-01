@@ -145,7 +145,7 @@ impl SmartRouter {
             Task::Read => (&cfg.explorer_provider, &cfg.explorer_model),
             Task::Design => (&cfg.architect_provider, &cfg.architect_model),
         };
-        Ok((cfg.provider(name)?.clone(), model.clone()))
+        Ok((cfg.resolve(name)?, model.clone()))
     }
     pub fn record(&mut self, cfg: &Config, p: &ApiProvider, model: &str, u: Usage) {
         self.turn.input += u.input.unwrap_or_default();
