@@ -1,5 +1,28 @@
 # OnyxHarness
 
+**Use a local model to explore a repo. Choose a different model for the patch.** See the diff, run checks and undo changes from the same Windows workspace.
+
+[Download for Windows x64](https://github.com/saraquinterogomez06-bit/onyx-harness/releases/download/v0.2.2/OnyxHarness_0.2.2_x64-setup.exe) &nbsp; [Verify the installer](https://github.com/saraquinterogomez06-bit/onyx-harness/releases/download/v0.2.2/SHA256SUMS.txt) &nbsp; [Try the first task](#get-started-on-windows) &nbsp; [Build v0.2.5](docs/release-0.2.5.md)
+
+## Pick up an interrupted task
+
+**v0.2.5 preview** &middot; Choose **Prepare follow-up** after a failed chat turn. Review the original request and the files to check, choose a provider and send when ready. A draft stays local until you send it.
+
+![A provider disconnects, Free Pool changes models and the user prepares an editable follow-up](docs/assets/update-0.2.5.gif)
+
+*Real React interface with simulated provider events. The download above follows the latest published Windows release.*
+
+| What you want to do | Where to start |
+| --- | --- |
+| Keep repository exploration local | Connect Ollama and assign a local model to the exploration role. Review which context goes to the model that edits files. |
+| Keep working through a quota limit | Add eligible models to Free Pool. Choose the pool for one role or both. Provider quotas and terms apply. |
+| Check an edit before moving on | Review the patch, run verification, then use the checkpoint if you need to undo it. |
+| Bring an existing account | Use authorized sign-in where available or configure an API key in Settings. |
+
+[Changes and test results](docs/release-0.2.5.md) &middot; [Changelog](CHANGELOG.md) &middot; [Checkpoints and chat recovery](docs/verification-0.2.5.md)
+
+## Free Pool in the current stable release
+
 **Free Pool works like [FreeLLMAPI](https://github.com/tashfeenahmed/freellmapi) in OnyxHarness.** If one model hits its limit, the next takes over.
 
 **Prefer FreeLLMAPI?** Keep using its API at `http://localhost:3001/v1` with your unified key and the `openai` format.
@@ -10,7 +33,7 @@ OnyxHarness and FreeLLMAPI are independent projects.
 
 Explore a repository, review a patch, and check the result in a browser alongside your chat. OnyxHarness runs its coding engine locally in Rust and gives you control over which models read the project and which model writes the changes.
 
-## New in v0.2.2
+### Streaming in v0.2.2
 
 [Release notes](docs/release-0.2.2.md)
 
@@ -127,6 +150,8 @@ The two roles can substantially reduce the number of tokens sent to the more exp
 Model providers bill separately. The price of a Pro license covers OnyxHarness features. A monthly license expires at the UTC timestamp printed in the license details. Import your renewed file in **Settings → OnyxHarness Pro**. Your workspace remains accessible after expiry.
 
 ## Local performance measurements
+
+[Windows v0.2.5 measurements and methodology](docs/verification-0.2.5.md) cover installed startup, streaming, storage and release-mode Rust tests. The tables below preserve earlier measurements and their original scopes.
 
 | Operation | Reported result | Scope |
 | :--- | ---: | :--- |
