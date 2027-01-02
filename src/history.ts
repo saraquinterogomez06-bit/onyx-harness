@@ -6,6 +6,20 @@ export const blank = (workspace: string): Chat => ({
   id: crypto.randomUUID(), workspace, updated: Date.now(), turns: []
 })
 
+// Only prepare editable text. Tool output and credentials stay out of the draft.
+export function recoveryDraft(turn: Turn, es: boolean) {
+  const files = [...new Set(turn.steps.flatMap(step => step.files ?? []))]
+  const lines = [
+    es ? 'Revisa el estado actual y continúa solo el trabajo pendiente. Antes de repetir una acción, comprueba su resultado y pregúntame si hay dudas.'
+       : 'Check the current state and continue only unfinished work. Verify earlier actions before repeating them and ask me if the outcome is uncertain.',
+  ]
+  if (files.length) {
+    lines.push((es ? 'Archivos a revisar' : 'Files to check') + '\n' + files.slice(0, 12).map(path => '- ' + path).join('\n'))
+  }
+  lines.push((es ? 'Solicitud original' : 'Original request') + '\n' + turn.prompt)
+  return lines.join('\n\n')
+}
+
 let connection: Promise<IDBDatabase> | undefined
 function database() {
   if (!connection) connection = new Promise<IDBDatabase>((resolve, reject) => {

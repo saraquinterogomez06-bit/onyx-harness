@@ -70,8 +70,8 @@ function CodeBlock({ children }: { children?: React.ReactNode }) {
   </div>
 }
 
-export function ResponseCard({ turn, canUndo, undo }: {
-  turn: Turn; canUndo: boolean; undo: () => void
+export function ResponseCard({ turn, canUndo, undo, recover }: {
+  turn: Turn; canUndo: boolean; undo: () => void; recover?: () => void
 }) {
   const [expanded, setExpanded] = useState<boolean>()
   const [copied, setCopied] = useState(false)
@@ -111,6 +111,9 @@ export function ResponseCard({ turn, canUndo, undo }: {
       }}>{text}</Markdown>
     </div>
     {turn.error && <pre className="problem">{turn.error}</pre>}
+    {recover && <button className="secondary my-3" onClick={recover}>
+      <Undo2 size={15}/>{ui("Preparar continuación")}
+    </button>}
     {turn.checkpoint && <section className="diff">
       <div className="row gap-2 px-4 py-3">
         <strong className="mr-auto">{changes ? changes.length === 1 ? '1 archivo modificado' : changes.length + ' archivos modificados' : ui("Cambios de la tarea")}</strong>

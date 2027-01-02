@@ -3,7 +3,7 @@ import { ChatActions } from './ChatActions'
 import { Directory, McpPrompt, Plans, Suggestion } from './Directory'
 import { ProjectTools } from './ProjectTools'
 import { ui, useLanguage } from './i18n'
-import { blank, historyFor, persist, type Chat } from './history'
+import { blank, historyFor, persist, recoveryDraft, type Chat } from './history'
 import { Browser, Inspector, PageTabs, Separator, WorkTabs } from './Browser'
 import { PromptCard } from './AgentPrompt'
 import { tabMime } from './browserSessions'
@@ -67,6 +67,7 @@ export default function App() {
   const [chats, setChats] = useState<Chat[]>([])
   const [storageError, setStorageError] = useState('')
   const saved = useRef<Turn[]>([])
+  const saveDeadline = useRef<number>()
   const chatProject = useRef<string>()
   const [busy, setBusy] = useState(false)
   const [verifying, setVerifying] = useState(false)
@@ -96,6 +97,7 @@ export default function App() {
     const history = next.turns.filter(item => item.done && !item.undone && !item.prompt.startsWith('/'))
       .slice(-24).map(item => [item.prompt.slice(0,16000),item.text.slice(-24000)])
     if (desktop) await rpc('new_session', { workspace:next.workspace, history })
+    saveDeadline.current = undefined
     saved.current = next.turns
     following.current = true
     savedScroll.current = 0
@@ -126,6 +128,7 @@ export default function App() {
     if (!chat || !turns.length || saved.current === turns || cfg?.workspace !== chat.workspace) return
     const store = () => {
       if (saved.current === turns) return
+      saveDeadline.current = undefined
       saved.current = turns
       const record = { ...chat, turns, updated:Date.now() }
       setChats(items => [record, ...items.filter(other => other.id !== record.id)])
@@ -134,7 +137,9 @@ export default function App() {
       })
     }
     if (!busy || turns.length > saved.current.length) { store(); return }
-    const timer = window.setTimeout(store, 600)
+    // A continuous stream must not postpone the write indefinitely.
+    saveDeadline.current ??= performance.now() + 600
+    const timer = window.setTimeout(store, Math.max(0, saveDeadline.current - performance.now()))
     window.addEventListener('pagehide', store)
     return () => { clearTimeout(timer); window.removeEventListener('pagehide', store) }
   }, [chat, turns, busy, cfg?.workspace])
@@ -428,6 +433,11 @@ export default function App() {
     finally { setPending(false) }
   }
 
+  function recover(turn: Turn) {
+    setDraft(old => old || recoveryDraft(turn, document.documentElement.lang === 'es'))
+    requestAnimationFrame(() => document.querySelector<HTMLTextAreaElement>('.composer textarea')?.focus())
+  }
+
   function shareUrl(url: string) {
     web.select('chat')
     web.collapse(false)
@@ -569,6 +579,8 @@ export default function App() {
               <div className="thread">
                 {turns.map(turn => <div key={turn.id} id={'task-' + turn.id}>
                   <ResponseCard turn={poolDraft?.id===turn.id ? {...turn,text:turn.text+poolDraft.text} : turn} canUndo={!blocked && latest?.id === turn.id}
+                    recover={turn.done === false && !blocked && !draft && !turn.prompt.trimStart().startsWith('/') &&
+                      !turn.restoring ? () => recover(turn) : undefined}
                     undo={() => run('/undo ' + turn.checkpoint)}/>
                   {dialog?.title==='Skills:suggest' && turn.id===active.current?.id && <SkillSuggestion data={dialog} key={dialog.dialog_id} answer={answer}/>}
                   {dialog?.title==='MCP:suggest' && turn.id===active.current?.id && <Suggestion data={dialog} key={dialog.dialog_id} answer={answer}/>}
@@ -602,7 +614,7 @@ export default function App() {
     </div>
     {panel === 'skill_setup' &&
       <QuickSetup skill close={dismiss} run={run}/>}
-    {panel === 'plans' && <Modal title="OnyxHarness · 0.2.2" close={dismiss}><Plans pro={!!cfg?.pro}/></Modal>}
+    {panel === 'plans' && <Modal title="OnyxHarness · 0.2.5" close={dismiss}><Plans pro={!!cfg?.pro}/></Modal>}
     {panel === 'settings' && cfg && <Preferences manual={manual} cfg={cfg} save={save} close={dismiss}
       folder={choose} pending={pending} error={error}/>}
     {panel === 'folder' && <ProjectPicker select={path => save('set_workspace', { path })} close={dismiss} error={error}/>}

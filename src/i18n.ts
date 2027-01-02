@@ -192,6 +192,7 @@ const english: Record<string, string> = {
   "Invitado": "Guest",
   "Ir": "Go",
   "Ir a la dirección": "Go to address",
+  "Preparar continuación": "Prepare follow-up",
   "La aplicación se cerró durante esta tarea.": "The app closed during this task.",
   "La captura visible se compartirá con el modelo arquitecto. Revisa si aparecen datos privados antes de enviarla.": "The architect model will receive the visible screenshot. Check for private details before sending it.",
   "Las claves literales se guardan en texto plano en el perfil local.": "Literal keys are stored in plain text in the local profile.",

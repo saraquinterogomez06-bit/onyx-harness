@@ -138,14 +138,53 @@ impl Dialogs {
     }
 }
 
+// Drain only ready fragments. Never wait for another token or cross a
+// discard, confirmation, approval or progress boundary.
+struct EventStream {
+    events: UnboundedReceiver<HarnessEvent>,
+    pending: Option<HarnessEvent>,
+}
+
+impl EventStream {
+    async fn next(&mut self) -> Option<HarnessEvent> {
+        let mut first = match self.pending.take() {
+            Some(event) => event,
+            None => self.events.recv().await?,
+        };
+        let (text, draft) = match &mut first {
+            HarnessEvent::PoolDraft(Some(text)) => (text, true),
+            HarnessEvent::Text(text) => (text, false),
+            _ => return Some(first),
+        };
+        for _ in 1..256 {
+            if text.len() >= 16384 {
+                break;
+            }
+            let Ok(event) = self.events.try_recv() else { break };
+            match event {
+                HarnessEvent::PoolDraft(Some(delta)) if draft => text.push_str(&delta),
+                HarnessEvent::Text(delta) if !draft && !delta.starts_with("\n\n**") => {
+                    text.push_str(&delta)
+                }
+                other => {
+                    self.pending = Some(other);
+                    break;
+                }
+            }
+        }
+        Some(first)
+    }
+}
+
 pub async fn forward(
     app: &AppHandle,
     task_id: u64,
     dialogs: Dialogs,
-    mut events: UnboundedReceiver<HarnessEvent>,
+    events: UnboundedReceiver<HarnessEvent>,
 ) -> bool {
     let mut success = true;
-    while let Some(event) = events.recv().await {
+    let mut stream = EventStream { events, pending: None };
+    while let Some(event) = stream.next().await {
         let event = match event {
             HarnessEvent::Progress(state) => Event::Progress { state },
             HarnessEvent::LocalOutput(text) => Event::LocalOutput { text },
@@ -230,5 +269,55 @@ mod tests {
         assert_eq!(serde_json::to_value(payload).unwrap(), serde_json::json!({
             "task_id": 3, "type": "progress", "state": {"name": "self_healing", "attempt": 2}
         }));
+    }
+}
+
+#[cfg(test)]
+mod stream_tests {
+    use super::*;
+    use tokio::sync::mpsc::unbounded_channel;
+
+    #[tokio::test]
+    async fn keeps_discard_commit_and_verification_in_order() {
+        use HarnessEvent::{PoolDraft, Text};
+        let (tx, events) = unbounded_channel();
+        let mut stream = EventStream { events, pending: None };
+        tx.send(PoolDraft(Some("old".into()))).unwrap();
+        assert!(matches!(stream.next().await, Some(PoolDraft(Some(s))) if s == "old"));
+        for event in [
+            PoolDraft(None), PoolDraft(Some("Sí".into())), PoolDraft(Some(" ⚡".into())),
+            Text("Sí ⚡".into()), Text("\n\n**Auto-Verify**".into()), Text(" ok".into()),
+        ] {
+            tx.send(event).unwrap();
+        }
+        drop(tx);
+        assert!(matches!(stream.next().await, Some(PoolDraft(None))));
+        assert!(matches!(stream.next().await, Some(PoolDraft(Some(s))) if s == "Sí ⚡"));
+        assert!(matches!(stream.next().await, Some(Text(s)) if s == "Sí ⚡"));
+        assert!(matches!(stream.next().await, Some(Text(s)) if s == "\n\n**Auto-Verify** ok"));
+        assert!(stream.next().await.is_none());
+    }
+
+    #[tokio::test]
+    async fn measures_queued_draft_delivery() {
+        use HarnessEvent::PoolDraft;
+        for count in [1, 256, 4096, 32768] {
+            let (tx, events) = unbounded_channel();
+            for _ in 0..count {
+                tx.send(PoolDraft(Some("abcd".into()))).unwrap();
+            }
+            drop(tx);
+            let mut stream = EventStream { events, pending: None };
+            let mut payloads = 0;
+            let mut output = String::new();
+            while let Some(event) = stream.next().await {
+                let PoolDraft(Some(text)) = event else { panic!("unexpected event") };
+                payloads += 1;
+                output.push_str(&text);
+            }
+            assert_eq!(output, "abcd".repeat(count));
+            assert_eq!(payloads, (count + 255) / 256);
+            println!("{count} queued fragments -> {payloads} draft payloads");
+        }
     }
 }
