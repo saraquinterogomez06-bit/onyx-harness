@@ -29,7 +29,7 @@ Get-FileHash -Algorithm SHA256 .\OnyxHarness_0.2.5_x64-setup.exe
 
 ## Tests and limitations
 
-The Windows installer completed a clean installation in a separate directory. The installed executable matched the release binary with the expected NSIS marker. Three launches reached the license screen with fresh profiles.
+The Windows installer completed a clean installation in a separate directory. The installed executable matched the release binary with the expected NSIS marker. A separate v0.2.2 installation upgraded to the identical executable and retained a test file. The uninstaller removed the test application. Three launches reached the license screen with fresh profiles.
 
 [Methods, results and remaining checks](verification-0.2.5.md) &middot; [Previous release](release-0.2.2.md)
 

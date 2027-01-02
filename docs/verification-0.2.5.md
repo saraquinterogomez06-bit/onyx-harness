@@ -24,6 +24,10 @@ These counts measure persistence and traffic between Rust and the UI. A provider
 
 The NSIS installers ran silently with /S /NS and separate /D destinations. Each measurement used the installed executable with --startup-bench, an empty working directory and fresh TEMP, TMP and WebView2 data directories. The app reported success after configuration and two animation frames. CPU uses GetProcessTimes and memory uses GetProcessMemoryInfo for the main process only. WebView2 subprocesses are excluded. The build host was also compiling during some measurements. Three launches in sequence do not establish a general speedup. One launch inside a restricted test environment timed out after 75 seconds. The installed binary started three times in the normal desktop environment.
 
+### Installer and upgrade
+
+The two test setups used their own empty directories in an isolated Windows profile. The 0.2.2 installer matched its existing checksum. Running the 0.2.5 installer over that copy preserved a marker file placed in the test directory. The updated executable matched the freshly installed 0.2.5 binary byte for byte. The silent uninstaller removed the executable. This covers the application files. A separate account with live OAuth grants, paid features and saved projects still needs validation.
+
 ### Release-mode engine tests
 
 | Workload | Samples | p50 | p95 |
@@ -46,7 +50,7 @@ The NSIS installers ran silently with /S /NS and separate /D destinations. Each 
 | MCP and Skills | Catalog, temporary stdio / HTTP servers, failed handshake, credential storage, installation tests | Third-party services and external account grants |
 | Free and Pro | Configuration limits, access checks, memory, parallel workers and saved profiles | Licensed Pro activation and live billing. The issuer-only test requires private signing material and was skipped. |
 | Chat and storage | Edge running React with mocked IPC and real IndexedDB, local Rust stream tests | Forced power loss and long-running real agent sessions |
-| Windows distribution | x64 NSIS, installed payload comparison, first screen, isolated uninstall | In-place upgrade with real user settings |
+| Windows distribution | x64 NSIS, installed payload comparison, first screen, isolated uninstall | Migration of live account settings |
 
 64 Rust tests passed in the default workspace run, 5 additional opt-in benchmarks passed and 4 Node tests passed. The baseline had 4 desktop and 56 core unit tests. Remote model quality, task completion time, billed tokens, money saved and retention were not measured. The local fixtures make zero billable requests.
 
